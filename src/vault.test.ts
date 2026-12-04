@@ -188,6 +188,19 @@ describe("vault behind a passphrase", () => {
     await Bun.sleep(60);
     expect(v.getState()).toBe("locked");
   });
+
+  test("an idle time given as a function is asked on every use: none, no auto-lock", async () => {
+    let idle: number | undefined;
+    const v = createVault({ dbName: name, kdfCosts: CHEAP, autoLockMs: () => idle });
+    await v.load();
+    await v.create(PASS);
+    await Bun.sleep(40);
+    expect(v.getState()).toBe("unlocked");
+    idle = 20;
+    v.touch();
+    await Bun.sleep(60);
+    expect(v.getState()).toBe("locked");
+  });
 });
 
 test("the store of the previous format (llm-connect's vault) is dropped on upgrade", async () => {

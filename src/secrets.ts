@@ -12,6 +12,12 @@
 // Switching rewrites the vault: the secrets are read, the vault is reset and
 // created again under the new protection with a new key, then the secrets are
 // written back.
+//
+// The mode only says how to create a vault when there is none. Passphrase mode
+// without any vault (a switch cut short, storage cleared or not kept) has
+// nothing to unlock: it starts a vault on this device, as on a first visit,
+// and the passphrase can be set again in Settings. A vault that exists, even
+// one that cannot be read, is never replaced here.
 
 import { readLocal, StorageFullError, writeLocal } from "./storage.ts";
 import { type AmphiVault, createVault } from "./vault.ts";
@@ -25,16 +31,20 @@ export function vaultMode(): VaultMode {
   return readLocal(MODE_KEY) === "passphrase" ? "passphrase" : "device";
 }
 
-export const vault: AmphiVault = createVault({ dbName: DB, autoLockMs: vaultMode() === "passphrase" ? AUTO_LOCK_MS : undefined });
+// Only a vault behind a passphrase locks itself: one on the device could not be opened again.
+export const vault: AmphiVault = createVault({ dbName: DB, autoLockMs: () => (vault.hasPassphrase() ? AUTO_LOCK_MS : undefined) });
 
 let ready: Promise<void> | null = null;
 
-/** Load the vault; in device mode, create it on first use. Leaves it locked in passphrase mode. */
+/** Load `v`; without a vault, create one on this device. Leaves a vault behind a passphrase locked. */
+export async function prepareVault(v: AmphiVault): Promise<void> {
+  if ((await v.load()) !== "empty") return;
+  if (vaultMode() === "passphrase") writeLocal(MODE_KEY, "device");
+  await v.createOnDevice();
+}
+
 export function loadVault(): Promise<void> {
-  ready ??= (async () => {
-    const state = await vault.load();
-    if (state === "empty" && vaultMode() === "device") await vault.createOnDevice();
-  })();
+  ready ??= prepareVault(vault);
   return ready;
 }
 

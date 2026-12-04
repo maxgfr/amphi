@@ -185,7 +185,8 @@ export interface AmphiVault extends KeyVault {
 
 export interface AmphiVaultOptions {
   dbName: string;
-  autoLockMs?: number;
+  /** Idle time before the vault locks itself, or none; a function is asked again on every use. */
+  autoLockMs?: number | (() => number | undefined);
   /** Argon2id costs: the format's (KDF_COSTS) unless a test passes small ones. Never stored. */
   kdfCosts?: KdfCosts;
 }
@@ -211,9 +212,10 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     timer = undefined;
   }
   function touch() {
-    if (!autoLockMs || state !== "unlocked") return;
+    const idle = typeof autoLockMs === "function" ? autoLockMs() : autoLockMs;
     stopTimer();
-    timer = setTimeout(lock, autoLockMs);
+    if (!idle || state !== "unlocked") return;
+    timer = setTimeout(lock, idle);
   }
   function wipe() {
     generation++;

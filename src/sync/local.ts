@@ -7,10 +7,10 @@
 // capped before unpacking, every record checked by its schema (files.ts) and
 // every file by its hash, then merged by `updatedAt`.
 
-import type { Table } from "../data/schema.ts";
+import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 import { mergeRecords, type LocalStore } from "./engine.ts";
-import { blobPath, blobRefs, classify, decode, encode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, type RecordsByTable, type Snapshot } from "./files.ts";
+import { blobPath, blobRefs, checkRecord, classify, courseDirFor, decode, encode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, namedFor, type RecordsByTable, type Snapshot } from "./files.ts";
 
 /** Biggest backup read back, unpacked. */
 export const MAX_IMPORT_BYTES = 4 * 1000 * 1000 * 1000;
@@ -68,19 +68,26 @@ function rooted(files: Map<string, Uint8Array>): Map<string, Uint8Array> {
   return new Map([...files].filter(([p]) => p.startsWith(prefix)).map(([p, b]) => [p.slice(prefix.length), b]));
 }
 
+/** An amphi.json, or why it is not one. */
+function readHeader(bytes: Uint8Array | undefined): Header | "unreadable" | "not-header" {
+  let h: unknown;
+  try {
+    h = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return "unreadable";
+  }
+  const parsed = headerSchema.safeParse(h);
+  return parsed.success ? parsed.data : "not-header";
+}
+
 /** Merges a tree of files into this device. */
 export async function importTree(store: LocalStore, raw: Map<string, Uint8Array>): Promise<ImportReport> {
   const files = rooted(raw);
-  let h: unknown;
-  try {
-    h = JSON.parse(new TextDecoder().decode(files.get(HEADER)));
-  } catch {
-    throw new ImportError("amphi.json cannot be read");
-  }
-  const parsed = headerSchema.safeParse(h);
-  if (!parsed.success) throw new ImportError("amphi.json is not an amphi header");
-  if (parsed.data.format !== FORMAT) throw new ImportError(`This backup was made by a newer amphi (${parsed.data.format})`);
-  if (parsed.data.mode !== "plain") throw new ImportError("This folder is encrypted: connect it as a GitHub repository instead");
+  const h = readHeader(files.get(HEADER));
+  if (h === "unreadable") throw new ImportError("amphi.json cannot be read");
+  if (h === "not-header") throw new ImportError("amphi.json is not an amphi header");
+  if (h.format !== FORMAT) throw new ImportError(`This backup was made by a newer amphi (${h.format})`);
+  if (h.mode !== "plain") throw new ImportError("This folder is encrypted: connect it as a GitHub repository instead");
   const decoded = decode(files);
   const problems = [...decoded.problems];
   let n = 0;
@@ -167,15 +174,94 @@ async function removeAt(root: FileSystemDirectoryHandle, path: string): Promise<
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Makes the folder hold this device's data: changed files written, files of deleted or moved records removed. */
+/** The record file a source's part or a readable copy belongs to. */
+function ownerOf(path: string): string | null {
+  const source = /^(.*\/sources\/[^/]+\/)(?:text\.md|pages\.md|transcript\.json|transcript\.md)$/.exec(path);
+  if (source) return `${source[1]}source.json`;
+  return path.endsWith(".md") ? `${path.slice(0, -".md".length)}.json` : null;
+}
+
+/** The name encodeRecords gave a record file: its folder for course.json, lesson.json and source.json, its own name otherwise. */
+function recordName(path: string): string {
+  const segs = path.split("/");
+  const file = segs.at(-1) ?? "";
+  return /^(?:course|lesson|source)\.json$/.test(file) ? (segs.at(-2) ?? "") : file.slice(0, -".json".length);
+}
+
+/**
+ * The files of the folder this device may remove, decided on the folder as it
+ * is, before anything is written. Only files amphi wrote for records this
+ * device has, as recent as the folder's copy, and moved, renamed or deleted
+ * here since: a record of another device not read yet, a file amphi cannot
+ * read or whose name is not the one amphi gives that record, stays.
+ */
+async function removable(existing: Map<string, FileSystemFileHandle>, want: Map<string, Uint8Array>, records: RecordsByTable): Promise<string[]> {
+  const mine = new Map<string, Base>();
+  for (const t of TABLES) for (const r of records[t] ?? []) mine.set(`${t}/${r.id}`, r);
+  const known = (table: Table, v: unknown): Base | null => {
+    const r = checkRecord(table, v);
+    const m = r && mine.get(`${table}/${r.id}`);
+    return r && m && m.updatedAt >= r.updatedAt ? r : null;
+  };
+  const text = async (p: string) => new TextDecoder("utf-8", { fatal: true }).decode(await (existing.get(p) as FileSystemFileHandle).getFile().then((f) => f.arrayBuffer()));
+  const out = new Set<string>();
+  const leftovers: string[] = [];
+  for (const p of existing.keys()) {
+    if (want.has(p)) continue;
+    const k = classify(p);
+    if (!k || k.kind === "header" || k.kind === "blob") continue;
+    if (k.kind === "part" || k.kind === "copy") {
+      leftovers.push(p);
+      continue;
+    }
+    try {
+      if (k.kind === "record") {
+        const r = known(k.table, JSON.parse(await text(p)));
+        if (r && namedFor(recordName(p), r.id)) out.add(p);
+      } else {
+        const lines = (await text(p)).split("\n").filter((l) => l.trim());
+        const dir = /^courses\/([^/]+)\//.exec(p)?.[1];
+        const ours = (l: string) => {
+          const r = known(k.table, JSON.parse(l));
+          return !!r && (dir === undefined || courseDirFor(dir, String((r as Base & { courseId?: unknown }).courseId)));
+        };
+        if (lines.length && lines.every(ours)) out.add(p);
+      }
+    } catch {
+      // Not readable as amphi wrote it: not amphi's to remove.
+    }
+  }
+  // A source's text, pages and transcript, and a readable copy, go with their record: removed, or written again without them.
+  for (const p of leftovers) {
+    const owner = ownerOf(p);
+    if (owner && (want.has(owner) || out.has(owner))) out.add(p);
+  }
+  // Parts first, so an interrupted write never leaves one without its record.
+  return [...out].sort((a, b) => Number(classify(a)?.kind === "record") - Number(classify(b)?.kind === "record"));
+}
+
+/**
+ * Makes the folder hold this device's data: changed files written, files of
+ * records moved, renamed or deleted here removed (`removable`). A folder whose
+ * amphi.json cannot be read, or is of another format, is left untouched.
+ */
 export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHandle): Promise<{ written: number; removed: number }> {
   const existing = await walk(dir as Dir);
-  const records = await recordsOf(store);
   const enc = new TextEncoder();
   const want = new Map<string, Uint8Array>();
   const prev = existing.get(HEADER);
-  want.set(HEADER, prev ? new Uint8Array(await (await prev.getFile()).arrayBuffer()) : enc.encode(`${JSON.stringify(header(store.now()), null, 2)}\n`));
+  if (prev) {
+    const bytes = new Uint8Array(await (await prev.getFile()).arrayBuffer());
+    const h = readHeader(bytes);
+    if (h === "unreadable") throw new ImportError("The folder's amphi.json cannot be read: nothing was written");
+    if (h === "not-header") throw new ImportError("The folder's amphi.json is not an amphi header: nothing was written");
+    if (h.format !== FORMAT) throw new ImportError(`The folder holds another amphi format (${h.format}): nothing was written`);
+    if (h.mode !== "plain") throw new ImportError("The folder is encrypted: nothing was written. Connect it as a GitHub repository instead");
+    want.set(HEADER, bytes);
+  } else want.set(HEADER, enc.encode(`${JSON.stringify(header(store.now()), null, 2)}\n`));
+  const records = await recordsOf(store);
   for (const [p, text] of encodeRecords(records)) want.set(p, enc.encode(text));
+  const remove = await removable(existing, want, records);
   let written = 0;
   let removed = 0;
   const write = async (path: string, bytes: Uint8Array) => {
@@ -199,9 +285,7 @@ export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHan
     const bytes = await store.blobBytes(id);
     if (bytes) await write(p, bytes);
   }
-  for (const p of existing.keys()) {
-    const k = classify(p);
-    if (!k || k.kind === "header" || k.kind === "blob" || want.has(p)) continue;
+  for (const p of remove) {
     await removeAt(dir, p);
     removed++;
   }

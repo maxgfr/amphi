@@ -90,6 +90,12 @@ function slug(s: unknown): string {
   return out || "untitled";
 }
 
+/** Whether `name` (a folder, or a file without `.json`) is one encodeRecords gives the record `id`: `<title>-<id8>`, or `<title>-<id>` on a clash. */
+export const namedFor = (name: string, id: string): boolean => name.endsWith(`-${short(id)}`) || name.endsWith(`-${safeId(id)}`);
+
+/** Whether `name` is a folder encodeRecords puts the records of course `id` in: its own, or `<id8>` once the course is gone. */
+export const courseDirFor = (name: string, id: string): boolean => namedFor(name, id) || name === short(id);
+
 const byId = (a: Base, b: Base) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 // ---- blobs

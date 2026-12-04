@@ -26,7 +26,7 @@
     "@huggingface/transformers": "4.3.2",
     "@noble/hashes": "2.4.0",
     "ai": "7.0.157",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "fflate": "0.8.3",
     "idb": "8.0.4",
     "llm-connect": "2.7.0",

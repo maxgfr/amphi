@@ -25,6 +25,7 @@
         "onnxruntime-web": "1.31.1",
         "pdfjs-dist": "6.4.299",
         "pptxgenjs": "4.0.1",
+        "pqbox": "^1.2.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "sql.js": "1.15.2",
@@ -493,6 +494,8 @@
     "playwright-core": ["playwright-core@1.64.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ=="],
 
     "pptxgenjs": ["pptxgenjs@4.0.1", "", { "dependencies": { "@types/node": "^22.8.1", "https": "^1.0.0", "image-size": "^1.2.1", "jszip": "^3.10.1" } }, "sha512-TeJISr8wouAuXw4C1F/mC33xbZs/FuEG6nH9FG1Zj+nuPcGMP5YRHl6X+j3HSUnS1f3at6k75ZZXPMZlA5Lj9A=="],
+
+    "pqbox": ["pqbox@1.2.0", "", {}, "sha512-6iyJc+HYpmoKGi4nbKcas1NxUQhY1/0C97LeQ3eDKEV0VNum72LVPlO3UQatoukENL0+jATnADYJaQa4nnwdEg=="],
 
     "process-nextick-args": ["process-nextick-args@2.0.1", "", {}, "sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag=="],
 

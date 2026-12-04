@@ -8,7 +8,7 @@ interface TrustedTypesLike {
   createPolicy(name: string, rules: { createScriptURL: (s: string) => string }): TrustedTypePolicyLike;
 }
 
-const ALLOWED = new Set(["speech.js", "voice.js", "sw.js", "pdf.worker.mjs"]);
+const ALLOWED = new Set(["speech.js", "voice.js", "kdf.js", "sw.js", "pdf.worker.mjs"]);
 
 function check(url: string): string {
   const u = new URL(url, location.href);

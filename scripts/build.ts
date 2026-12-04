@@ -13,7 +13,9 @@ const serve = process.argv.includes("--serve");
 const BASE = "/amphi/";
 
 /** Workers bundled beside the page, as `<name>.js` (listed in src/trusted.ts). */
-const WORKERS = ["speech", "voice"] as const;
+const WORKERS = ["speech", "voice", "kdf"] as const;
+/** Workers of tens of MiB with their runtimes, fetched only when used; the others are warmed like the app's code (kdf: unlocking works offline). */
+const HEAVY_WORKERS = ["speech", "voice"] as const;
 
 await rm(dist, { recursive: true, force: true });
 
@@ -148,7 +150,7 @@ const precache = ["./", ...files.filter((f) => f !== "index.html" && !lazy.inclu
 // reader, Anki writer: a few MiB) is fetched once the app is open, so every
 // screen works offline after a first visit. ONNX Runtime, the speech and voice
 // workers and eSpeak (tens of MiB, useless without their models) stay lazy.
-const HEAVY = (f: string) => f.startsWith("ort/") || f.startsWith("assets/w-") || WORKERS.some((w) => f === `${w}.js`) || f === "vendor/piper_phonemize.wasm" || f === "vendor/espeak-ng.data";
+const HEAVY = (f: string) => f.startsWith("ort/") || HEAVY_WORKERS.some((w) => f === `${w}.js` || f.startsWith(`assets/w-${w}-`)) || f === "vendor/piper_phonemize.wasm" || f === "vendor/espeak-ng.data";
 const warm = lazy.filter((f) => !HEAVY(f));
 const manifest = { version: hash.digest("hex").slice(0, 16), precache, lazy, warm };
 

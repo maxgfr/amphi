@@ -251,11 +251,15 @@ function KeySettings() {
       <p className="lead">
         {mode === "device"
           ? t(
-              "Your keys and token are encrypted on this device and open without a prompt. With a passphrase, they open only when you type it and lock after 15 idle minutes.",
-              "Vos clés et votre jeton sont chiffrés sur cet appareil et s'ouvrent sans invite. Avec une phrase de passe, ils ne s'ouvrent que quand vous la tapez et se verrouillent après 15 minutes d'inactivité.",
-              "Ihre Schlüssel und Ihr Token sind auf diesem Gerät verschlüsselt und öffnen sich ohne Abfrage. Mit einer Passphrase öffnen sie sich nur nach Eingabe und sperren sich nach 15 Minuten Inaktivität.",
+              "Your keys and token are encrypted on this device (XChaCha20-Poly1305, via pqbox) and open without a prompt: their key is kept in this browser, so anyone who can read this browser's storage can read them too. With a passphrase (Argon2id), they open only when you type it and lock after 15 idle minutes.",
+              "Vos clés et votre jeton sont chiffrés sur cet appareil (XChaCha20-Poly1305, via pqbox) et s'ouvrent sans invite : leur clé est gardée dans ce navigateur, donc quiconque peut lire le stockage de ce navigateur peut aussi les lire. Avec une phrase de passe (Argon2id), ils ne s'ouvrent que quand vous la tapez et se verrouillent après 15 minutes d'inactivité.",
+              "Ihre Schlüssel und Ihr Token sind auf diesem Gerät verschlüsselt (XChaCha20-Poly1305, über pqbox) und öffnen sich ohne Abfrage: Ihr Schlüssel liegt in diesem Browser, wer den Speicher dieses Browsers lesen kann, kann sie also auch lesen. Mit einer Passphrase (Argon2id) öffnen sie sich nur nach Eingabe und sperren sich nach 15 Minuten Inaktivität.",
             )
-          : t("Your keys and token open only with your passphrase.", "Vos clés et votre jeton ne s'ouvrent qu'avec votre phrase de passe.", "Ihre Schlüssel und Ihr Token öffnen sich nur mit Ihrer Passphrase.")}
+          : t(
+              "Your keys and token open only with your passphrase (Argon2id and XChaCha20-Poly1305, via pqbox).",
+              "Vos clés et votre jeton ne s'ouvrent qu'avec votre phrase de passe (Argon2id et XChaCha20-Poly1305, via pqbox).",
+              "Ihre Schlüssel und Ihr Token öffnen sich nur mit Ihrer Passphrase (Argon2id und XChaCha20-Poly1305, über pqbox).",
+            )}
       </p>
       {mode === "device" ? (
         <form

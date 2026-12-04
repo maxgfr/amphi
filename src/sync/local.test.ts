@@ -35,11 +35,11 @@ describe("zip", () => {
   test("untrusted zips: not a zip, no amphi.json, unsafe paths, encrypted, bad records and files", async () => {
     const d = new Device();
     const zip = (files: Record<string, string | Uint8Array>) => new Blob([zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, typeof v === "string" ? strToU8(v) : v]))) as Uint8Array<ArrayBuffer>]);
-    const header = JSON.stringify({ format: "amphi/1", mode: "plain", created: T });
+    const header = JSON.stringify({ format: "amphi/2", mode: "plain", created: T });
     expect(await failure(importZip(d, new Blob(["hello"])))).toBe("This file is not a zip");
     expect(await failure(importZip(d, zip({ "a.txt": "x" })))).toContain("amphi.json is missing");
     expect(await failure(importZip(d, zip({ "amphi.json": header, "../evil/course.json": "{}" })))).toContain("Unsafe path");
-    expect(await failure(importZip(d, zip({ "amphi.json": JSON.stringify({ format: "amphi/1", mode: "encrypted", created: T }) })))).toContain("encrypted");
+    expect(await failure(importZip(d, zip({ "amphi.json": JSON.stringify({ format: "amphi/2", mode: "encrypted", created: T }) })))).toContain("encrypted");
     expect(await failure(importZip(d, zip({ "amphi.json": JSON.stringify({ format: "amphi/9", mode: "plain", created: T }) })))).toContain("newer amphi");
     // Inside one top folder works; a bad record and a file whose hash does not match are left out.
     const r = await importZip(

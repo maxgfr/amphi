@@ -17,7 +17,7 @@ function setup(o: { empty?: boolean } = {}) {
       stateKey: "sync",
       mode: "plain",
       media: true,
-      iterations: 1000,
+      kdfCosts: { m: 1024, t: 1, p: 1 },
       ...extra,
     });
   return { fake, run, sleeps };
@@ -44,7 +44,7 @@ describe("sync engine (plain)", () => {
     expect(files).toContain("amphi/amphi.json");
     expect(files).toContain(`amphi/blobs/${pdf}.pdf`);
     expect(files.some((p) => /^amphi\/courses\/thermodynamics-[0-9a-f]{8}\/course\.json$/.test(p))).toBe(true);
-    expect(JSON.parse(fake.text("amphi/amphi.json") ?? "")).toMatchObject({ format: "amphi/1", mode: "plain" });
+    expect(JSON.parse(fake.text("amphi/amphi.json") ?? "")).toMatchObject({ format: "amphi/2", mode: "plain" });
     // The first sync of an empty repository: its first commit (amphi.json), then one commit with the rest.
     expect(fake.messages).toEqual(["amphi: start sync", "amphi: 4 files"]);
 
@@ -270,7 +270,8 @@ describe("sync engine (encrypted)", () => {
       expect(s).not.toContain(pdf);
     }
     const header = JSON.parse(fake.text("amphi/amphi.json") ?? "");
-    expect(header).toMatchObject({ format: "amphi/1", mode: "encrypted", kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 1000 } });
+    expect(header).toMatchObject({ format: "amphi/2", mode: "encrypted", kdf: { name: "argon2id" } });
+    expect(Object.keys(header.kdf).sort()).toEqual(["name", "salt"]); // the costs belong to the format
     expect(header.check).toMatch(/^[0-9a-f]{64}$/);
 
     // A second device: the mode comes from amphi.json, whatever it asked for.

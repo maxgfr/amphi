@@ -37,7 +37,7 @@ Other parts
 
 The rest of the bundled code keeps its own licence, all compatible with the
 GPL: MIT (React, onnxruntime-web, sql.js, pptxgenjs, marked, minisearch,
-fflate, @noble/hashes, zod, llm-connect, llm-models), ISC (idb), Apache-2.0
+fflate, @noble/hashes, pqbox, zod, llm-connect, llm-models), ISC (idb), Apache-2.0
 (the AI SDK, Transformers.js, pdf.js), MPL-2.0 (mediabunny) and
 MPL-2.0 or Apache-2.0 (DOMPurify). The Archivo font is under the SIL Open
 Font License (fonts/OFL.txt).

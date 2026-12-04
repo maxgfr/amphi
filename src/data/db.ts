@@ -249,6 +249,9 @@ export async function emptyTrash(): Promise<void> {
   for (const e of await listTrash()) await purge(e.table, e.record.id);
 }
 
+// A content address (deduplication, `blobs/<sha256>` in sync, Cursus's file
+// ids), not a security check: WebCrypto hashes it without copying a lecture
+// video of several hundred MB into WebAssembly memory, which never shrinks.
 async function sha256(data: Blob): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", await data.arrayBuffer());
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");

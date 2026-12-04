@@ -27,7 +27,7 @@ import { z } from "zod";
 import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 
-export const FORMAT = "amphi/1";
+export const FORMAT = "amphi/2";
 export const HEADER = "amphi.json";
 
 export type RecordsByTable = Partial<Record<Table, Base[]>>;
@@ -45,7 +45,8 @@ export const headerSchema = z.object({
   format: z.string(),
   mode: z.enum(["plain", "encrypted"]),
   created: z.number(),
-  kdf: z.object({ name: z.literal("PBKDF2"), hash: z.literal("SHA-256"), iterations: z.number().int().min(1), salt: z.string() }).optional(),
+  /** Argon2id (through pqbox): the salt of the key of an encrypted repository. Its costs belong to the format, never to the file. */
+  kdf: z.object({ name: z.literal("argon2id"), salt: z.string() }).optional(),
   check: z.string().optional(),
 });
 export type Header = z.infer<typeof headerSchema>;

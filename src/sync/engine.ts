@@ -28,7 +28,7 @@
 import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 import { tr } from "../i18n.ts";
-import { type Keys, checkValue, decryptFile, deriveKeys, encryptFile, fromBase64, newSalt, objectName, PBKDF2_ITERATIONS, toBase64 } from "./crypto.ts";
+import { CryptoError, checkMatches, checkValue, decryptFile, deriveKeys, encryptFile, fromBase64, KDF_COSTS, type KdfCosts, type Keys, newSalt, objectName, toBase64 } from "./crypto.ts";
 import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, partsOf, type RecordsByTable, stableJson } from "./files.ts";
 import { type Change, type GitHub, gitBlobSha, type Head, MAX_FILE_BYTES, SyncError } from "./github.ts";
 
@@ -79,7 +79,8 @@ export interface SyncOptions {
   passphrase?: string;
   /** Push and fetch media files (PDF, audio, video). */
   media: boolean;
-  iterations?: number;
+  /** Argon2id costs: the format's (KDF_COSTS) unless a test passes small ones. Never read from amphi.json. */
+  kdfCosts?: KdfCosts;
   maxAttempts?: number;
   maxFileBytes?: number;
 }
@@ -170,17 +171,24 @@ export async function mergeRecords(store: LocalStore, incoming: RecordsByTable, 
 // ---- keys
 
 const keyCache = new Map<string, Promise<Keys>>();
-async function keysFor(header: Header, passphrase: string | undefined): Promise<Keys> {
+async function keysFor(header: Header, passphrase: string | undefined, costs: KdfCosts = KDF_COSTS): Promise<Keys> {
   if (!header.kdf || !header.check) throw new SyncError("format", "amphi.json has no key parameters");
   if (!passphrase) throw new SyncError("passphrase", "This repository is encrypted: its passphrase is needed");
-  const id = `${header.kdf.salt}|${header.kdf.iterations}|${passphrase}`;
+  const { salt } = header.kdf;
+  const id = `${salt}|${costs.m}|${costs.t}|${costs.p}|${passphrase}`;
   let p = keyCache.get(id);
   if (!p) {
-    p = deriveKeys(passphrase, fromBase64(header.kdf.salt), header.kdf.iterations);
+    p = deriveKeys(passphrase, fromBase64(salt), costs);
     keyCache.set(id, p);
   }
-  const keys = await p;
-  if ((await checkValue(keys)) !== header.check) {
+  let keys: Keys;
+  try {
+    keys = await p;
+  } catch (e) {
+    keyCache.delete(id);
+    throw e instanceof CryptoError ? new SyncError("format", e.message) : e;
+  }
+  if (!checkMatches(keys, header.check)) {
     keyCache.delete(id);
     throw new SyncError("passphrase", "Wrong passphrase for this repository");
   }
@@ -199,13 +207,13 @@ export async function verifyPassphrase(header: Header, passphrase: string): Prom
 }
 
 /** A new amphi.json, with fresh key parameters in encrypted mode. */
-export async function newHeader(mode: Mode, passphrase: string | undefined, now: number, iterations = PBKDF2_ITERATIONS): Promise<Header> {
+export async function newHeader(mode: Mode, passphrase: string | undefined, now: number, costs: KdfCosts = KDF_COSTS): Promise<Header> {
   if (mode === "plain") return { format: FORMAT, mode, created: now };
   if (!passphrase) throw new SyncError("passphrase", "A passphrase is needed to encrypt");
   const salt = newSalt();
-  const keys = await deriveKeys(passphrase, salt, iterations);
-  const kdf = { name: "PBKDF2", hash: "SHA-256", iterations, salt: toBase64(salt) } as const;
-  keyCache.set(`${kdf.salt}|${iterations}|${passphrase}`, Promise.resolve(keys));
+  const keys = await deriveKeys(passphrase, salt, costs);
+  const kdf = { name: "argon2id", salt: toBase64(salt) } as const;
+  keyCache.set(`${kdf.salt}|${costs.m}|${costs.t}|${costs.p}|${passphrase}`, Promise.resolve(keys));
   return { format: FORMAT, mode, created: now, kdf, check: await checkValue(keys) };
 }
 
@@ -257,13 +265,13 @@ async function round(o: SyncOptions): Promise<SyncResult> {
     headerSha = hf.sha;
   } else {
     if (!o.mode) throw new SyncError("setup", "Choose how to store your data in this repository");
-    header = await newHeader(o.mode, o.passphrase, store.now(), o.iterations);
+    header = await newHeader(o.mode, o.passphrase, store.now(), o.kdfCosts);
     const text = stableJson(header);
     headerSha = gitBlobSha(text);
     changes.push({ path: HEADER, text });
   }
   if (state && state.created !== header.created) state = undefined;
-  const keys = header.mode === "encrypted" ? await keysFor(header, o.passphrase) : null;
+  const keys = header.mode === "encrypted" ? await keysFor(header, o.passphrase, o.kdfCosts) : null;
   const manifest = state?.manifest ?? {};
   const base = state?.base ?? {};
   const byName = new Map<string, string>();

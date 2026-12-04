@@ -1,18 +1,20 @@
 // Every secret (AI keys, the GitHub token, the sync passphrase) lives in one
-// llm-connect key vault: AES-GCM under a vault key, never in clear in storage.
+// key vault (src/vault.ts): XChaCha20-Poly1305 under a random vault key, through
+// pqbox, never in clear in storage.
 //
 // Two modes:
-// - "device" (default): the vault is created with a random passphrase that is
-//   thrown away and unlocks itself on this device (`rememberOnDevice`). No
-//   prompt; a copy of the browser profile yields only ciphertext.
-// - "passphrase": the vault opens only with the user's passphrase and locks
-//   itself after 15 idle minutes, so a script loaded later cannot read keys
-//   while it is locked.
+// - "device" (default): the vault key is kept in this browser's storage and
+//   the vault opens without a prompt. Anyone who can read this browser's
+//   storage (a copy of the profile included) can read the secrets too.
+// - "passphrase": the vault key is stored only encrypted under a key derived
+//   from the user's passphrase (Argon2id), the vault locks itself after 15
+//   idle minutes, and a script loaded later cannot read keys while it is locked.
 // Switching rewrites the vault: the secrets are read, the vault is reset and
-// created again under the new protection, then the secrets are written back.
+// created again under the new protection with a new key, then the secrets are
+// written back.
 
-import { createKeyVault, type KeyVault } from "llm-connect";
 import { readLocal, StorageFullError, writeLocal } from "./storage.ts";
+import { type AmphiVault, createVault } from "./vault.ts";
 
 export type VaultMode = "device" | "passphrase";
 const MODE_KEY = "amphi-vault-mode";
@@ -23,12 +25,7 @@ export function vaultMode(): VaultMode {
   return readLocal(MODE_KEY) === "passphrase" ? "passphrase" : "device";
 }
 
-export const vault: KeyVault = createKeyVault({ dbName: DB, autoLockMs: vaultMode() === "passphrase" ? AUTO_LOCK_MS : undefined });
-
-function randomPassphrase(): string {
-  const b = crypto.getRandomValues(new Uint8Array(32));
-  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-}
+export const vault: AmphiVault = createVault({ dbName: DB, autoLockMs: vaultMode() === "passphrase" ? AUTO_LOCK_MS : undefined });
 
 let ready: Promise<void> | null = null;
 
@@ -36,7 +33,7 @@ let ready: Promise<void> | null = null;
 export function loadVault(): Promise<void> {
   ready ??= (async () => {
     const state = await vault.load();
-    if (state === "empty" && vaultMode() === "device") await vault.create(randomPassphrase(), { rememberOnDevice: true });
+    if (state === "empty" && vaultMode() === "device") await vault.createOnDevice();
   })();
   return ready;
 }
@@ -75,14 +72,14 @@ export async function protectWithPassphrase(passphrase: string): Promise<void> {
 /** Back to opening on this device without a prompt (needs the vault unlocked). */
 export async function removePassphrase(): Promise<void> {
   const secrets = await readAll();
-  await rewrite(secrets, () => vault.create(randomPassphrase(), { rememberOnDevice: true }), "device");
+  await rewrite(secrets, () => vault.createOnDevice(), "device");
 }
 
 /** Forgotten passphrase: every secret is deleted and the vault starts again in device mode. */
 export async function resetVault(): Promise<void> {
   await vault.reset();
   writeLocal(MODE_KEY, "device");
-  await vault.create(randomPassphrase(), { rememberOnDevice: true });
+  await vault.createOnDevice();
 }
 
 export const getSecret = async (name: string) => {

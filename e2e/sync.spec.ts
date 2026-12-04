@@ -91,7 +91,7 @@ test("end-to-end encrypted: the repository holds opaque objects; another device 
   const files = [...fake.files()];
   expect(files.filter(([p]) => p.startsWith("amphi/")).every(([p]) => p === "amphi/amphi.json" || /^amphi\/objects\/[0-9a-f]{64}$/.test(p))).toBe(true);
   for (const [, bytes] of files) expect(Buffer.from(bytes).toString()).not.toContain("Thermodynamics");
-  expect(JSON.parse(fake.text("amphi/amphi.json") ?? "")).toMatchObject({ mode: "encrypted", kdf: { iterations: 600000 } });
+  expect(JSON.parse(fake.text("amphi/amphi.json") ?? "")).toMatchObject({ format: "amphi/2", mode: "encrypted", kdf: { name: "argon2id" } });
 
   const b = await device(await browser.newContext(), fake);
   await fillRepo(b.page, fake);

@@ -208,7 +208,11 @@ function Connect() {
               <p className="meta">
                 {mode === "plain"
                   ? t("Folders and Markdown you can read on GitHub. Anyone with access to the repository can read them.", "Des dossiers et du Markdown lisibles sur GitHub. Quiconque a accès au dépôt peut les lire.", "Ordner und Markdown, auf GitHub lesbar. Wer Zugriff auf das Repository hat, kann sie lesen.")
-                  : t("GitHub sees only opaque files. The passphrase is needed on each device and cannot be recovered.", "GitHub ne voit que des fichiers opaques. La phrase de passe est demandée sur chaque appareil et ne peut pas être récupérée.", "GitHub sieht nur undurchsichtige Dateien. Die Passphrase wird auf jedem Gerät gebraucht und kann nicht wiederhergestellt werden.")}
+                  : t(
+                      "GitHub sees only opaque files (Argon2id and XChaCha20-Poly1305, via pqbox). The passphrase is needed on each device and cannot be recovered.",
+                      "GitHub ne voit que des fichiers opaques (Argon2id et XChaCha20-Poly1305, via pqbox). La phrase de passe est demandée sur chaque appareil et ne peut pas être récupérée.",
+                      "GitHub sieht nur undurchsichtige Dateien (Argon2id und XChaCha20-Poly1305, über pqbox). Die Passphrase wird auf jedem Gerät gebraucht und kann nicht wiederhergestellt werden.",
+                    )}
               </p>
             </>
           )}

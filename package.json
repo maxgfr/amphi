@@ -37,6 +37,7 @@
     "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "6.4.299",
     "pptxgenjs": "4.0.1",
+    "pqbox": "^1.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sql.js": "1.15.2",

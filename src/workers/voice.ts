@@ -1,7 +1,7 @@
 // The voices that run on this device, off the page's thread: eSpeak NG turns
 // text into phonemes, then Kokoro (English) or Piper (French, German) turns
 // them into speech with ONNX Runtime on wasm. Models come from Hugging Face
-// once, checked against their SHA-256 and kept in the "amphi-voices" cache;
+// once, checked against their SHA-256 (pqbox) and kept in the "amphi-voices" cache;
 // the phonemizer and ONNX Runtime are the site's own files.
 //
 // Messages: { id, type: "download", files } answers progress then done;
@@ -10,6 +10,7 @@
 
 import createPiperPhonemize from "@diffusionstudio/piper-wasm/build/piper_phonemize.js";
 import * as ort from "onnxruntime-web/wasm";
+import { sha256 as pqSha256 } from "pqbox";
 import type { DeviceVoice, ModelFile, VoiceModel } from "../voice/catalog.ts";
 import { kokoroPhonemes } from "../voice/mix.ts";
 import { recycling } from "./recycle.ts";
@@ -27,9 +28,9 @@ export type VoiceReply = { id: number; type: "progress"; loaded: number; total: 
 
 const post = (m: VoiceReply, transfer: Transferable[] = []) => scope.postMessage(m, transfer);
 
-async function sha256(buf: ArrayBuffer): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
-  return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** SHA-256 through pqbox, the one implementation of amphi's cryptography. */
+function sha256(bytes: Uint8Array): string {
+  return [...pqSha256(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** A model file from the cache, else downloaded, checked and cached. */
@@ -54,7 +55,7 @@ async function file(f: ModelFile, onBytes: (n: number) => void): Promise<ArrayBu
     at += value.byteLength;
     onBytes(value.byteLength);
   }
-  if (at !== f.bytes || (await sha256(out.buffer)) !== f.sha256) throw new Error(`${new URL(f.url).pathname.split("/").pop()}: the download is corrupt`);
+  if (at !== f.bytes || sha256(out) !== f.sha256) throw new Error(`${new URL(f.url).pathname.split("/").pop()}: the download is corrupt`);
   await cache.put(f.url, new Response(out, { headers: { "content-type": "application/octet-stream" } }));
   return out.buffer;
 }

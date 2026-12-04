@@ -1,24 +1,32 @@
-// End-to-end encryption of the synced tree. The key comes from the user's
-// passphrase (PBKDF2-SHA256, 600 000 iterations, a random salt kept in
-// amphi.json); the repository sees only amphi.json and opaque objects.
+// End-to-end encryption of the synced tree, through pqbox, following its
+// integration guide (labels and `ctx` in src/cryptography.ts). The repository
+// sees only amphi.json and opaque objects.
 //
-// PBKDF2 gives 512 bits: an AES-GCM-256 key for the contents and an HMAC key
-// that names the objects (`objects/<hmac of the path>`, `media/<hmac>` for the
-// original files, so listing a repository never means downloading its media).
-// An object holds, each sealed with its own fresh 12-byte IV:
-//   "AMP1" | u16 length | seal(path, aad = object name) | seal(content, aad = path)
+// The passphrase goes through Argon2id (pqbox `passwordDeriveKey`, with the
+// format's constant costs and a random salt kept in amphi.json), and
+// HKDF-SHA-256 splits the result into a content key (XChaCha20-Poly1305) and
+// a naming key (HMAC-SHA-256) that names the objects (`objects/<hmac of the
+// path>`, `media/<hmac of the hash>` for the original files, so listing a
+// repository never means downloading its media). An object is:
+//   0x02 (format version) | u16 length | encrypt(path, aad = ctx(name)) | encrypt(content, aad = ctx(path))
 // The first part tells a device which path an object it has never seen holds;
 // both are bound to where they sit, so an object moved, swapped or edited
 // fails to open. amphi.json keeps an HMAC check value: a wrong passphrase is
-// told apart from a damaged repository.
+// told apart from a damaged repository. Another first byte is refused.
 
-export const PBKDF2_ITERATIONS = 600_000;
-const MAGIC = new Uint8Array([0x41, 0x4d, 0x50, 0x31]); // "AMP1"
-const CHECK = "amphi/1 passphrase check";
+import { decrypt, encrypt, hkdfSha256, hmacSha256, hmacSha256Verify, passwordGenerateSalt } from "pqbox";
+import { ctx, deriveKey, KDF_COSTS, type KdfCosts, LABELS } from "../cryptography.ts";
+
+export { KDF_COSTS, type KdfCosts };
+
+/** The version byte of an object (format `amphi/2`). */
+const VERSION = 2;
 
 export interface Keys {
-  aes: CryptoKey;
-  mac: CryptoKey;
+  /** XChaCha20-Poly1305 key of the contents. */
+  content: Uint8Array;
+  /** HMAC-SHA-256 key of the object names and the check value. */
+  naming: Uint8Array;
 }
 
 export class CryptoError extends Error {
@@ -27,9 +35,9 @@ export class CryptoError extends Error {
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
-const buf = (b: Uint8Array) => b as Uint8Array<ArrayBuffer>;
 
 export const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const unhex = (s: string) => new Uint8Array((s.match(/^(?:[0-9a-f]{2})*$/) ? (s.match(/../g) ?? []) : []).map((x) => Number.parseInt(x, 16)));
 
 export function toBase64(b: Uint8Array): string {
   let s = "";
@@ -44,43 +52,49 @@ export function fromBase64(s: string): Uint8Array {
   return out;
 }
 
-export const newSalt = () => crypto.getRandomValues(new Uint8Array(16));
+/** A fresh 16-byte Argon2id salt. */
+export const newSalt = () => passwordGenerateSalt();
 
-export async function deriveKeys(passphrase: string, salt: Uint8Array, iterations = PBKDF2_ITERATIONS): Promise<Keys> {
-  const material = await crypto.subtle.importKey("raw", enc.encode(passphrase.normalize("NFC")), "PBKDF2", false, ["deriveBits"]);
-  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: buf(salt), iterations }, material, 512));
-  const aes = await crypto.subtle.importKey("raw", bits.slice(0, 32), "AES-GCM", false, ["encrypt", "decrypt"]);
-  const mac = await crypto.subtle.importKey("raw", bits.slice(32), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return { aes, mac };
+/** The keys of a passphrase. `costs` are the format's; only tests pass smaller ones. */
+export async function deriveKeys(passphrase: string, salt: Uint8Array, costs: KdfCosts = KDF_COSTS): Promise<Keys> {
+  let master: Uint8Array;
+  try {
+    master = await deriveKey(passphrase.normalize("NFC"), salt, costs);
+  } catch {
+    throw new CryptoError("The key parameters of this repository are not accepted");
+  }
+  try {
+    return {
+      content: hkdfSha256(master, { info: enc.encode(LABELS.syncContentKey) }),
+      naming: hkdfSha256(master, { info: enc.encode(LABELS.syncNamingKey) }),
+    };
+  } finally {
+    master.fill(0);
+  }
 }
 
-const hmac = async (keys: Keys, text: string) => hex(await crypto.subtle.sign("HMAC", keys.mac, enc.encode(text)));
-
 /** Stored in amphi.json: tells whether a passphrase is the right one. */
-export const checkValue = (keys: Keys) => hmac(keys, CHECK);
+export const checkValue = async (keys: Keys) => hex(hmacSha256(keys.naming, ctx(LABELS.syncCheck)));
+
+/** Whether `check` (from amphi.json) is the check value of these keys, compared in constant time. */
+export const checkMatches = (keys: Keys, check: string) => hmacSha256Verify(keys.naming, ctx(LABELS.syncCheck), unhex(check));
 
 const BLOB = /^blobs\/([0-9a-f]{64})(?:\.[a-z0-9]+)?$/;
 
 /** Where a path is stored. A file's name depends on its hash only, not on its extension. */
 export async function objectName(keys: Keys, path: string): Promise<string> {
   const blob = BLOB.exec(path);
-  return blob ? `media/${await hmac(keys, `blob:${blob[1]}`)}` : `objects/${await hmac(keys, `path:${path}`)}`;
+  return blob ? `media/${hex(hmacSha256(keys.naming, ctx(LABELS.syncMediaName, blob[1] as string)))}` : `objects/${hex(hmacSha256(keys.naming, ctx(LABELS.syncObjectName, path)))}`;
 }
 
-/** AES-GCM with a fresh IV: iv | ciphertext and tag. */
-export async function seal(keys: Keys, aad: string, plain: Uint8Array): Promise<Uint8Array> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, keys.aes, buf(plain)));
-  const out = new Uint8Array(12 + ct.length);
-  out.set(iv);
-  out.set(ct, 12);
-  return out;
+/** XChaCha20-Poly1305 (pqbox) with a fresh random nonce, bound to `aad`. */
+export async function seal(keys: Keys, aad: Uint8Array, plain: Uint8Array): Promise<Uint8Array> {
+  return encrypt(keys.content, plain, { aad });
 }
 
-export async function open(keys: Keys, aad: string, sealed: Uint8Array): Promise<Uint8Array> {
-  if (sealed.length < 28) throw new CryptoError("Encrypted data too short");
+export async function open(keys: Keys, aad: Uint8Array, sealed: Uint8Array): Promise<Uint8Array> {
   try {
-    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf(sealed.slice(0, 12)), additionalData: enc.encode(aad) }, keys.aes, buf(sealed.slice(12))));
+    return decrypt(keys.content, sealed, { aad });
   } catch {
     throw new CryptoError("Encrypted data does not open: wrong key, or changed");
   }
@@ -88,31 +102,30 @@ export async function open(keys: Keys, aad: string, sealed: Uint8Array): Promise
 
 export async function encryptFile(keys: Keys, path: string, bytes: Uint8Array): Promise<{ name: string; bytes: Uint8Array }> {
   const name = await objectName(keys, path);
-  const head = await seal(keys, name, enc.encode(path));
-  const body = await seal(keys, path, bytes);
-  const out = new Uint8Array(6 + head.length + body.length);
-  out.set(MAGIC);
-  new DataView(out.buffer).setUint16(4, head.length);
-  out.set(head, 6);
-  out.set(body, 6 + head.length);
+  const head = await seal(keys, ctx(LABELS.syncObjectPath, name), enc.encode(path));
+  const body = await seal(keys, ctx(LABELS.syncObjectBody, path), bytes);
+  const out = new Uint8Array(3 + head.length + body.length);
+  out[0] = VERSION;
+  new DataView(out.buffer).setUint16(1, head.length);
+  out.set(head, 3);
+  out.set(body, 3 + head.length);
   return { name, bytes: out };
 }
 
-const hasMagic = (b: Uint8Array) => b.length >= 4 && MAGIC.every((x, i) => b[i] === x);
-
-/** Opens an object found at `name`; it may be stored as bytes or as base64 text. */
+/** Opens an object found at `name`; it may be stored as bytes or as base64 text (which never starts with byte 2). */
 export async function decryptFile(keys: Keys, name: string, stored: Uint8Array): Promise<{ path: string; bytes: Uint8Array }> {
   let b = stored;
-  if (!hasMagic(b)) {
+  if (b[0] !== VERSION) {
     try {
       b = fromBase64(dec.decode(b));
     } catch {
       throw new CryptoError("Not an amphi encrypted object");
     }
   }
-  if (!hasMagic(b) || b.length < 6) throw new CryptoError("Not an amphi encrypted object");
-  const n = new DataView(b.buffer, b.byteOffset).getUint16(4);
-  const path = dec.decode(await open(keys, name, b.subarray(6, 6 + n)));
+  if (b.length < 3) throw new CryptoError("Not an amphi encrypted object");
+  if (b[0] !== VERSION) throw new CryptoError(`Encrypted object of an unknown version (${b[0]})`);
+  const n = new DataView(b.buffer, b.byteOffset).getUint16(1);
+  const path = dec.decode(await open(keys, ctx(LABELS.syncObjectPath, name), b.subarray(3, 3 + n)));
   if ((await objectName(keys, path)) !== name) throw new CryptoError("Encrypted object is not where it belongs");
-  return { path, bytes: await open(keys, path, b.subarray(6 + n)) };
+  return { path, bytes: await open(keys, ctx(LABELS.syncObjectBody, path), b.subarray(3 + n)) };
 }

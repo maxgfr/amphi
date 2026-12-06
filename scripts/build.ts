@@ -51,6 +51,7 @@ const minify = !process.env.AMPHI_DEBUG;
 
 check(
   await Bun.build({
+      external: ["webslm", "webslm/*"],
     entrypoints: [`${root}index.html`],
     outdir: dist,
     minify,
@@ -65,6 +66,7 @@ for (const name of WORKERS) {
   if (!(await Bun.file(entry).exists())) continue;
   check(
     await Bun.build({
+      external: ["webslm", "webslm/*"],
       entrypoints: [entry],
       outdir: dist,
       minify,
@@ -156,6 +158,7 @@ const manifest = { version: hash.digest("hex").slice(0, 16), precache, lazy, war
 
 check(
   await Bun.build({
+      external: ["webslm", "webslm/*"],
     entrypoints: [`${root}src/sw.ts`],
     outdir: dist,
     minify,

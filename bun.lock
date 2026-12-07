@@ -17,15 +17,15 @@
         "dompurify": "3.5.0",
         "fflate": "0.8.3",
         "idb": "8.0.4",
-        "llm-connect": "3.0.5",
-        "llm-models": "1.16.3",
+        "llm-connect": "3.0.7",
+        "llm-models": "1.16.5",
         "marked": "18.4.0",
         "mediabunny": "1.66.5",
         "minisearch": "7.2.0",
         "onnxruntime-web": "1.31.1",
         "pdfjs-dist": "6.5.438",
         "pptxgenjs": "4.0.1",
-        "pqbox": "^1.2.1",
+        "pqbox": "^1.4.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "sql.js": "1.17.0",
@@ -429,9 +429,9 @@
 
     "lie": ["lie@3.3.0", "", { "dependencies": { "immediate": "~3.0.5" } }, "sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ=="],
 
-    "llm-connect": ["llm-connect@3.0.5", "", { "dependencies": { "llm-models": "^1.16.5", "pqbox": "^1.2.1" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/elevenlabs": "^3.0.0", "@ai-sdk/fal": "^3.0.0", "@ai-sdk/gateway": "^4.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/replicate": "^3.0.0", "@ai-sdk/xai": "^5.0.0", "@huggingface/transformers": "^4.0.0", "ai": "^7.0.0", "onnxruntime-web": ">=1.22.0", "react": ">=18", "webslm": ">=0.1.0 <1.0.0" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/elevenlabs", "@ai-sdk/fal", "@ai-sdk/gateway", "@ai-sdk/google", "@ai-sdk/mistral", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@ai-sdk/replicate", "@ai-sdk/xai", "@huggingface/transformers", "ai", "onnxruntime-web", "react", "webslm"] }, "sha512-y9zeH/peuyXeK5YjUFSqNasZ7/8fsay/qwJj9NlvfbhmdTxpbsYRUl7hNIdPgScTGb1e4oGVrbDXWfIc/GIFzw=="],
+    "llm-connect": ["llm-connect@3.0.7", "", { "dependencies": { "llm-models": "^1.16.5", "pqbox": "^1.4.0" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/elevenlabs": "^3.0.0", "@ai-sdk/fal": "^3.0.0", "@ai-sdk/gateway": "^4.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/replicate": "^3.0.0", "@ai-sdk/xai": "^5.0.0", "@huggingface/transformers": "^4.0.0", "ai": "^7.0.0", "onnxruntime-web": ">=1.22.0", "react": ">=18", "webslm": ">=0.1.0 <1.0.0" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/elevenlabs", "@ai-sdk/fal", "@ai-sdk/gateway", "@ai-sdk/google", "@ai-sdk/mistral", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@ai-sdk/replicate", "@ai-sdk/xai", "@huggingface/transformers", "ai", "onnxruntime-web", "react", "webslm"] }, "sha512-E+1N1ViUfl+ParH/OPO7+RIgASleHgoXhfSQKudoJIYb1jWFEmPt1ZvZZaiVDcGhiJOBnaHwR6RIpEZ6vajgSA=="],
 
-    "llm-models": ["llm-models@1.16.3", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.0.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-kvsG2tkfYcuNH8+tdnCtioV+a84EVimwiBNgQyeKz9OiPDhzUK5r1bm/jZ/tQhRxb1Jqf1T+YldHCf936BXWuQ=="],
+    "llm-models": ["llm-models@1.16.5", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.1.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-Qf5jz5zhEZveSTY7ydh5ijVo7ULeZYa2bEcaIul2YRNo29eGFAPNUBVejxbYAShPkiZnHGgFchdz18DNK+wqNg=="],
 
     "long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
@@ -495,7 +495,7 @@
 
     "pptxgenjs": ["pptxgenjs@4.0.1", "", { "dependencies": { "@types/node": "^22.8.1", "https": "^1.0.0", "image-size": "^1.2.1", "jszip": "^3.10.1" } }, "sha512-TeJISr8wouAuXw4C1F/mC33xbZs/FuEG6nH9FG1Zj+nuPcGMP5YRHl6X+j3HSUnS1f3at6k75ZZXPMZlA5Lj9A=="],
 
-    "pqbox": ["pqbox@1.2.1", "", {}, "sha512-QoFtmDOL+aheeJvzvRQk8GGzrSyb2tYGH7xFvJLn+dBHYLT1z8cwAHsPKs+FHSNfb19TxTCDJl1tVFUAEdheMg=="],
+    "pqbox": ["pqbox@1.4.0", "", {}, "sha512-pZr3T7Oyx2QMObhbaZX41MGnlS9z9/nj4SEIfsp1sWzd97ML6qBjf3tNhpzuPsj9tkkLUvXvYmEPH7z7d1JYVQ=="],
 
     "process-nextick-args": ["process-nextick-args@2.0.1", "", {}, "sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag=="],
 
@@ -588,8 +588,6 @@
     "body-parser/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
     "express/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
-
-    "llm-connect/llm-models": ["llm-models@1.16.5", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "commander": "^15.1.0", "zod": "^4.6.6" }, "bin": { "llm-models": "bin/llm-models.js" } }, "sha512-Qf5jz5zhEZveSTY7ydh5ijVo7ULeZYa2bEcaIul2YRNo29eGFAPNUBVejxbYAShPkiZnHGgFchdz18DNK+wqNg=="],
 
     "negotiator/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 

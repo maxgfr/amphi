@@ -74,7 +74,7 @@ export interface SyncOptions {
   store: LocalStore;
   /** Meta key of this repository's state on this device. */
   stateKey: string;
-  /** For a repository amphi has not written to yet; an existing one says its own mode. */
+  /** For a repository amphi has not written to yet; an existing one says its own mode, except that "encrypted" here is never lowered to "plain". */
   mode?: Mode;
   passphrase?: string;
   /** Push and fetch media files (PDF, audio, video). */
@@ -270,6 +270,8 @@ async function round(o: SyncOptions): Promise<SyncResult> {
     headerSha = gitBlobSha(text);
     changes.push({ path: HEADER, text });
   }
+  // Whoever can write to the repository can edit amphi.json: what was set up here as encrypted is never written in clear because that file says so.
+  if (o.mode === "encrypted" && header.mode === "plain") throw new SyncError("downgrade", "amphi.json now says readable files, but this device was set up for an encrypted repository");
   if (state && state.created !== header.created) state = undefined;
   const keys = header.mode === "encrypted" ? await keysFor(header, o.passphrase, o.kdfCosts) : null;
   const manifest = state?.manifest ?? {};

@@ -297,6 +297,24 @@ describe("sync engine (encrypted)", () => {
     expect(fake.count("POST /git/commits")).toBe(before + 1);
   });
 
+  test("an amphi.json changed to say plain does not get the data in clear", async () => {
+    const { fake, run } = setup();
+    const a = new Device();
+    a.edit("courses", course("Secret plans"));
+    const pass = "a long enough passphrase";
+    await run(a, { mode: "encrypted", passphrase: pass });
+    // Whoever can write to the repository (its host included) can edit amphi.json.
+    const header = JSON.parse(fake.text("amphi/amphi.json") ?? "");
+    for (const created of [header.created, header.created + 1]) {
+      fake.commitFiles({ "amphi/amphi.json": JSON.stringify({ format: "amphi/2", mode: "plain", created }) });
+      let err: unknown;
+      await run(a, { mode: "encrypted", passphrase: pass }).catch((e) => (err = e));
+      const written = [...fake.files().values()].map((bytes) => new TextDecoder().decode(bytes)).join("\n");
+      expect(written).not.toContain("Secret plans");
+      expect((err as SyncError)?.kind).toBe("downgrade");
+    }
+  });
+
   test("a damaged object is reported and left alone", async () => {
     const { fake, run } = setup();
     const a = new Device();

@@ -23,7 +23,7 @@ export const MAX_FILE_BYTES = 95 * 1000 * 1000;
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export type SyncErrorKind = "auth" | "not-found" | "permission" | "rate-limited" | "network" | "conflict" | "format" | "passphrase" | "setup" | "locked";
+export type SyncErrorKind = "auth" | "not-found" | "permission" | "rate-limited" | "network" | "conflict" | "format" | "passphrase" | "setup" | "locked" | "downgrade";
 
 export class SyncError extends Error {
   override name = "SyncError";

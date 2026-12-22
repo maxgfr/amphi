@@ -71,6 +71,12 @@ function errorText(t: T, e: NonNullable<SyncStatus["error"]>): string {
       return t("GitHub could not be reached, or was busy. Sync will try again.", "GitHub était injoignable ou occupé. La synchro réessaiera.", "GitHub war nicht erreichbar oder beschäftigt. Die Synchronisierung versucht es erneut.");
     case "passphrase":
       return t("The passphrase on this device does not open this repository.", "La phrase de passe de cet appareil n'ouvre pas ce dépôt.", "Die Passphrase auf diesem Gerät öffnet dieses Repository nicht.");
+    case "downgrade":
+      return t(
+        "This repository was encrypted and now asks for readable files: nothing was written. If you did not change this, someone else with access did. To accept it, disconnect and connect again.",
+        "Ce dépôt était chiffré et demande maintenant des fichiers lisibles : rien n'a été écrit. Si ce n'est pas vous, quelqu'un d'autre y a accès. Pour l'accepter, déconnectez-le puis reconnectez-le.",
+        "Dieses Repository war verschlüsselt und verlangt jetzt lesbare Dateien: Es wurde nichts geschrieben. Wenn Sie das nicht geändert haben, hat jemand anderes Zugriff. Um es zu akzeptieren, trennen Sie es und verbinden Sie es erneut.",
+      );
     case "locked":
       return t("Your keys are locked: unlock them to sync.", "Vos clés sont verrouillées : déverrouillez-les pour synchroniser.", "Ihre Schlüssel sind gesperrt: Entsperren Sie sie zum Synchronisieren.");
     case "format":

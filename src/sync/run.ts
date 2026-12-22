@@ -17,7 +17,7 @@ export interface SyncConfig {
   /** "" for the repository's default branch. */
   branch: string;
   folder: string;
-  /** For a repository amphi has not written to yet; the repository's amphi.json decides otherwise. */
+  /** The mode at connection. The repository's amphi.json decides, but never lowers "encrypted" to "plain". */
   mode: Mode;
   media: boolean;
   auto: boolean;

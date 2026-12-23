@@ -150,8 +150,16 @@ test("after a first visit, every screen, the Studio's views and its exports work
   await w.assertClean();
 });
 
+test("the page that brings over the data of the old address is not answered with the app", async ({ page }) => {
+  await page.goto(siteURL);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.goto(`${siteURL}move.html`);
+  await expect(page.getByRole("heading", { name: "Bring your data here" })).toBeVisible();
+});
+
 test("the service worker never serves what another site of the origin cached", async ({ page }) => {
-  // maxgfr.github.io is shared by every project page: any of them can write a cache named as it likes.
+  // maxgfr.github.io, the old address, is shared by every project page: any of them can write a cache named as it likes.
   await page.goto(siteURL);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();

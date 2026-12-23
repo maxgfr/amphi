@@ -1,5 +1,5 @@
-// localStorage belongs to the origin, and maxgfr.github.io is shared by every
-// project page: another site filling the quota makes our writes throw. Reads
+// localStorage belongs to the origin, and the old one, maxgfr.github.io, is
+// shared by every project page: a full quota makes our writes throw. Reads
 // and writes go through here so neither can break a screen, and a write says
 // whether it was kept.
 

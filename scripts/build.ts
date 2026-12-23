@@ -1,7 +1,7 @@
 // Build the site into dist/: bundle the app and its workers (speech, voice),
 // copy the wasm runtimes it serves itself (ONNX Runtime, pdf.js's worker,
-// sql.js), and write the offline manifest. `--serve` then serves dist/ under
-// /amphi/ like GitHub Pages does.
+// sql.js), and write the offline manifest. `--serve` then serves dist/ at the
+// root, like GitHub Pages does.
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
@@ -10,7 +10,6 @@ import { trimEspeak } from "./espeak.ts";
 const root = new URL("../", import.meta.url).pathname;
 const dist = `${root}dist`;
 const serve = process.argv.includes("--serve");
-const BASE = "/amphi/";
 
 /** Workers bundled beside the page, as `<name>.js` (listed in src/trusted.ts). */
 const WORKERS = ["speech", "voice", "kdf"] as const;
@@ -126,7 +125,8 @@ const files: string[] = [];
 const hash = createHash("sha256");
 for await (const p of walk(dist)) {
   const rel = relative(dist, p);
-  if (rel === ".nojekyll") continue;
+  // move.html stands apart: the service worker neither keeps nor answers it.
+  if (rel === ".nojekyll" || rel === "move.html") continue;
   files.push(rel);
   hash.update(rel).update(new Uint8Array(await Bun.file(p).arrayBuffer()));
 }
@@ -187,8 +187,7 @@ if (serve) {
     port,
     async fetch(req) {
       const url = new URL(req.url);
-      if (!url.pathname.startsWith(BASE)) return Response.redirect(`${url.origin}${BASE}`, 302);
-      let path = decodeURIComponent(url.pathname.slice(BASE.length)) || "index.html";
+      let path = decodeURIComponent(url.pathname.slice(1)) || "index.html";
       if (path.endsWith("/")) path += "index.html";
       const file = Bun.file(join(dist, path));
       if (!(await file.exists())) return new Response("not found", { status: 404 });
@@ -196,5 +195,5 @@ if (serve) {
       return new Response(file, types[ext] ? { headers: { "content-type": types[ext] } } : undefined);
     },
   });
-  console.log(`serving http://localhost:${port}${BASE}`);
+  console.log(`serving http://localhost:${port}/`);
 }

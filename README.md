@@ -2,7 +2,7 @@
 
 Follow your courses with AI, in your browser. Record or import your lectures (PDF, notes, audio, video), then get summaries, study guides, mind maps, quizzes, flashcards for Anki and [Cursus](https://github.com/maxgfr/cursus), slides, infographics, podcasts and video summaries, all grounded in your own sources and cited down to the page or the minute. Discover a new topic with your AI provider's web search, and see what to work on next.
 
-**https://maxgfr.github.io/amphi/**
+**https://amphi.maxgfr.fr/**
 
 - **No server, no account.** Everything lives in your browser (IndexedDB). Sync is your own GitHub repository (readable Markdown and JSON, or end-to-end encrypted with a passphrase: Argon2id and XChaCha20-Poly1305, via [pqbox](https://github.com/maxgfr/pqbox)) or a folder on your computer.
 - **Your own AI.** Bring a key for OpenAI, Anthropic, Google, Mistral, Groq, OpenRouter or xAI, or run a model locally (Ollama, LM Studio), through [llm-connect](https://github.com/maxgfr/llm-models/tree/main/packages/llm-connect). Keys are encrypted on the device (XChaCha20-Poly1305, via [pqbox](https://github.com/maxgfr/pqbox)). Without a passphrase their key sits in the same browser, so anyone who can read its storage can read them; with one (Argon2id), they open only when you type it.
@@ -32,7 +32,7 @@ Kept outside pqbox, on purpose:
 
 ```bash
 bun install
-bun run dev        # http://localhost:4173/amphi/
+bun run dev        # http://localhost:4173/
 bun run typecheck && bun run lint && bun test src scripts
 bun run build && bun run check:network
 bun run e2e

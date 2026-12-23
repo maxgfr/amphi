@@ -1,10 +1,10 @@
 # amphi: working notes
 
-A local-first study app on GitHub Pages (`maxgfr.github.io/amphi/`): no server, no account. Bun build (no framework bundler), React 19, TypeScript strict, plain CSS, oxlint, Playwright. AI through llm-connect with the user's own key.
+A local-first study app on GitHub Pages (`amphi.maxgfr.fr`): no server, no account. Bun build (no framework bundler), React 19, TypeScript strict, plain CSS, oxlint, Playwright. AI through llm-connect with the user's own key.
 
 ## Commands
 
-- `bun run dev`: build and serve under `/amphi/` on port 4173.
+- `bun run dev`: build and serve on port 4173.
 - `bun run typecheck`, `bun run lint`, `bun test src scripts`, `bun run build`, `bun run check:network`, `bun run e2e`: the CI gates, all must pass. `bun run e2e:live` (`e2e/live.spec.ts`) replays the whole path against a real provider with `AMPHI_LIVE_KEY`; it is skipped without it, and never runs in CI.
 - `bun run catalog`: refresh `public/models.json`.
 

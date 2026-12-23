@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 const remote = process.env.AMPHI_URL;
 // PORT lets several checkouts run their suites side by side.
 const port = Number(process.env.PORT ?? 4173);
-export const baseURL = remote ?? `http://localhost:${port}/amphi/`;
+export const baseURL = remote ?? `http://localhost:${port}/`;
 
 export default defineConfig({
   testDir: "e2e",

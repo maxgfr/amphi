@@ -110,7 +110,7 @@ test("a report cites its sources, and a chat answer is summarised into a note", 
 });
 
 test("when another site of the origin has filled the storage, saving says the settings will not last", async ({ page }) => {
-  // maxgfr.github.io is shared by every project page: their writes count against one quota.
+  // maxgfr.github.io, the old address, is shared by every project page: their writes count against one quota.
   await page.addInitScript(() => {
     Storage.prototype.setItem = () => {
       throw new DOMException("The quota has been exceeded.", "QuotaExceededError");

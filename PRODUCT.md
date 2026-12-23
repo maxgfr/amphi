@@ -30,7 +30,7 @@ No server, no account: the courses live in the browser (IndexedDB) and sync to t
 - Daily ritual: open Today, follow the one next step (transcribe, summarise, review a shaky concept), then the course.
 - Before anything leaves the device the UI says what goes where (the provider's name, the voice service).
 - Sibling app: Cursus (spaced-repetition review). amphi exports flashcards and whole courses to it, and to Anki.
-- Static site on GitHub Pages (`maxgfr.github.io/amphi/`), installable as a PWA.
+- Static site on GitHub Pages (`amphi.maxgfr.fr`), installable as a PWA.
 
 ## Capabilities and Constraints
 

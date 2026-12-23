@@ -4,7 +4,7 @@ amphi — licences of the published site
 amphi's own source code is under the MIT licence:
 https://github.com/maxgfr/amphi/blob/main/LICENSE
 
-The site as published (https://maxgfr.github.io/amphi/) also ships eSpeak NG,
+The site as published (https://amphi.maxgfr.fr/) also ships eSpeak NG,
 which the voices of this device use to turn text into phonemes. eSpeak NG is
 under the GNU General Public License, version 3 or later, so the site taken
 as a whole is distributed under GPL-3.0-or-later. Its text is in GPL-3.0.txt,

@@ -16,7 +16,7 @@ import { StorageFullError } from "../storage.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Field, Notice, Tabs } from "../ui/kit.tsx";
 
-// The origin is shared by every project page of maxgfr.github.io: another site can fill its storage.
+// An origin can be shared (every project page of maxgfr.github.io is on one): another site can fill its storage.
 const storageFull = (t: T) =>
   t(
     "Storage for this site is full: your change will be lost on reload.",
@@ -160,7 +160,7 @@ function AiSettings() {
           <Field label={t("Model", "Modèle", "Modell")}>
             <input type="text" spellCheck={false} value={s.draft.customModel} onChange={(e) => llm.setCustomModel(e.currentTarget.value)} />
           </Field>
-          <p className="meta">{t("Ollama must allow this site: OLLAMA_ORIGINS=https://maxgfr.github.io ollama serve", "Ollama doit autoriser ce site : OLLAMA_ORIGINS=https://maxgfr.github.io ollama serve", "Ollama muss diese Seite erlauben: OLLAMA_ORIGINS=https://maxgfr.github.io ollama serve")}</p>
+          <p className="meta">{t("Ollama must allow this site: OLLAMA_ORIGINS=https://amphi.maxgfr.fr ollama serve", "Ollama doit autoriser ce site : OLLAMA_ORIGINS=https://amphi.maxgfr.fr ollama serve", "Ollama muss diese Seite erlauben: OLLAMA_ORIGINS=https://amphi.maxgfr.fr ollama serve")}</p>
         </>
       ) : (
         <>

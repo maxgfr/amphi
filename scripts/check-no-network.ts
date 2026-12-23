@@ -23,7 +23,8 @@ const SETTINGS = /^assets\/settings-[\w-]*\.js$/;
 const ALLOWED_HOSTS: [string, string, RegExp?][] = [
   ["react.dev", "React's minified-error decoder URL inside thrown Error messages"],
   ["www.w3.org", "SVG/XHTML namespace URIs, never dereferenced"],
-  ["maxgfr.github.io", "the site's own canonical address in a <link rel=canonical>"],
+  ["amphi.maxgfr.fr", "the site's own address, in a <link rel=canonical> and in the Ollama command to copy"],
+  ["maxgfr.github.io", "the site's old address, where move.html gets the data to copy after a click: a window of the browser, never a request", /^move\.html$/],
   ["github.com", "the 'Source' links and the token creation link: anchors the user chooses to follow, not requests"],
   ["api.github.com", "the user's own data repository, called only after the user connects it in Sync settings; index.html's connect-src allows it"],
   ["json-schema.org", "JSON Schema identifiers inside the AI SDK, never requested"],

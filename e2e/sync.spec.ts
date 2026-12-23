@@ -1,4 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { strToU8, zipSync } from "fflate";
 import { FakeGitHub } from "../src/sync/fake-github.ts";
 import { courseWithNote, siteURL, watch } from "./helpers.ts";
 
@@ -169,6 +170,32 @@ test("a public repository: nothing is sent before the student agrees, at the sta
 
   await a.watched.assertClean();
   await b.watched.assertClean();
+});
+
+test("a zip that would lack a recording says which one before it is made", async ({ page }) => {
+  const w = await watch(page);
+  // The course of a device that keeps its recordings to itself.
+  const times = { createdAt: 1_700_000_000_000, updatedAt: 1_700_000_000_000 };
+  const json = (v: unknown) => strToU8(JSON.stringify(v));
+  const zip = zipSync({
+    "amphi.json": json({ format: "amphi/2", mode: "plain", created: 1_700_000_000_000 }),
+    "courses/optics-aaaaaaaa/course.json": json({ ...times, id: "aaaaaaaa-1", kind: "course", title: "Optics" }),
+    "courses/optics-aaaaaaaa/sources/lecture-bbbbbbbb/source.json": json({ ...times, id: "bbbbbbbb-2", courseId: "aaaaaaaa-1", kind: "recording", title: "First lecture", blobId: "a".repeat(64), status: "ready" }),
+  });
+  await page.goto(`${siteURL}#/settings/sync`);
+  await page.getByLabel("Zip to import").setInputFiles({ name: "amphi.zip", mimeType: "application/zip", buffer: Buffer.from(zip) });
+  await expect(page.getByText(/^Imported: 2 record/)).toBeVisible();
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.getByRole("button", { name: "Export a zip" }).click();
+  await expect(page.getByRole("alert")).toContainText("No backup was made yet");
+  await expect(page.getByRole("alert")).toContainText("First lecture");
+  expect(downloads).toBe(0);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export without these files" }).click();
+  await download;
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await w.assertClean();
 });
 
 test("a zip backup opens in a fresh browser", async ({ browser }) => {

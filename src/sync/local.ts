@@ -40,6 +40,19 @@ async function liveBlobs(store: LocalStore, records: RecordsByTable): Promise<st
   return [...refs].filter((id) => have.has(id)).sort();
 }
 
+/**
+ * The titles of live and trashed records whose files this device does not
+ * have (a recording made on another one, with files left out of sync): a
+ * backup made here would hold their text only.
+ */
+export async function missingFiles(store: LocalStore): Promise<string[]> {
+  const have = new Set(await store.blobIds());
+  const titles: string[] = [];
+  for (const t of TABLES)
+    for (const r of await store.all(t)) if (!r.deletedAt && [...blobRefs(r)].some((id) => !have.has(id))) titles.push(String((r as Base & { title?: unknown }).title ?? r.id));
+  return titles.sort((a, b) => a.localeCompare(b));
+}
+
 const header = (now: number): Header => ({ format: FORMAT, mode: "plain", created: now });
 
 /** Everything, files included, as one zip. */

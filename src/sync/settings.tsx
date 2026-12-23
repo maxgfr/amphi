@@ -528,6 +528,23 @@ function ZipBackup() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  /** What a backup made here would lack, asked about before it is made. */
+  const [missing, setMissing] = useState<string[]>([]);
+  const backUp = async (without: boolean) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const [{ exportZip, missingFiles }, { dbStore }] = await Promise.all([import("./local.ts"), import("./store.ts")]);
+      const lacks = without ? [] : await missingFiles(dbStore);
+      setMissing(lacks);
+      if (lacks.length) return;
+      saveFile(await exportZip(dbStore), `amphi-${new Date().toISOString().slice(0, 10)}.zip`);
+    } catch (e) {
+      setMsg({ kind: "error", text: `${t("No backup was made: ", "Aucune sauvegarde n'a été faite : ", "Es wurde keine Sicherung erstellt: ")}${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="stack">
       <p className="meta">
@@ -538,23 +555,7 @@ function ZipBackup() {
         )}
       </p>
       <div className="row">
-        <button
-          type="button"
-          className="secondary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const [{ exportZip }, { dbStore }] = await Promise.all([import("./local.ts"), import("./store.ts")]);
-              saveFile(await exportZip(dbStore), `amphi-${new Date().toISOString().slice(0, 10)}.zip`);
-              setMsg(null);
-            } catch (e) {
-              setMsg({ kind: "error", text: `${t("No backup was made: ", "Aucune sauvegarde n'a été faite : ", "Es wurde keine Sicherung erstellt: ")}${e instanceof Error ? e.message : String(e)}` });
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
+        <button type="button" className="secondary" disabled={busy} onClick={() => void backUp(false)}>
           {t("Export a zip", "Exporter un zip", "ZIP exportieren")}
         </button>
         <button type="button" className="secondary" disabled={busy} onClick={() => input.current?.click()}>
@@ -583,6 +584,28 @@ function ZipBackup() {
           }}
         />
       </div>
+      {missing.length ? (
+        <>
+          <Notice kind="error">
+            {t(
+              "No backup was made yet: the files of these items (audio, PDF, images) are not on this device. For a complete one, make it on the device that has them, or sync the files too.",
+              "Aucune sauvegarde n'a encore été faite : les fichiers de ces éléments (audio, PDF, images) ne sont pas sur cet appareil. Pour qu'elle soit complète, faites-la sur l'appareil qui les a, ou synchronisez aussi les fichiers.",
+              "Es wurde noch keine Sicherung erstellt: Die Dateien dieser Einträge (Audio, PDF, Bilder) sind nicht auf diesem Gerät. Für eine vollständige Sicherung erstellen Sie sie auf dem Gerät, das sie hat, oder synchronisieren Sie auch die Dateien.",
+            )}
+            <ul>
+              {missing.slice(0, 20).map((title, i) => (
+                <li key={i}>{title}</li>
+              ))}
+              {missing.length > 20 ? <li>{t(`and ${missing.length - 20} more`, `et ${missing.length - 20} de plus`, `und ${missing.length - 20} weitere`)}</li> : null}
+            </ul>
+          </Notice>
+          <div className="row">
+            <button type="button" className="secondary" disabled={busy} onClick={() => void backUp(true)}>
+              {t("Export without these files", "Exporter sans ces fichiers", "Ohne diese Dateien exportieren")}
+            </button>
+          </div>
+        </>
+      ) : null}
       {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null}
     </div>
   );

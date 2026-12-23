@@ -57,6 +57,22 @@ describe("zip", () => {
   });
 });
 
+test("what a backup made here would lack is known before it is made", async () => {
+  // Alone in needing it: the other tests do not depend on this name.
+  const { missingFiles } = await import("./local.ts");
+  const d = new Device();
+  const c = d.edit<Course>("courses", { id: crypto.randomUUID(), createdAt: T, updatedAt: T, kind: "course", title: "Optics" });
+  const here = await d.putBlob(new Uint8Array([1]), "application/pdf");
+  const source = (title: string, blobId: string, more: Partial<Source> = {}) => d.edit<Source>("sources", { id: crypto.randomUUID(), createdAt: T, updatedAt: T, courseId: c.id, kind: "recording", title, blobId, status: "ready", ...more });
+  source("Slides", here);
+  expect(await missingFiles(d)).toEqual([]);
+  // Recorded on another device, which syncs without its files.
+  source("Lecture 1", "a".repeat(64));
+  source("In the trash", "b".repeat(64), { trashedAt: T });
+  source("Deleted", "c".repeat(64), { deletedAt: T });
+  expect(await missingFiles(d)).toEqual(["In the trash", "Lecture 1"]);
+});
+
 describe("folder", () => {
   const plain = JSON.stringify({ format: "amphi/2", mode: "plain", created: T });
   /** Files of another device, not read here yet: a course with a source, its text, and the course's concepts. */

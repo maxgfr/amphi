@@ -160,6 +160,8 @@ test("a public repository: nothing is sent before the student agrees, at the sta
   await b.page.getByRole("button", { name: "New course" }).click();
   await b.page.getByRole("dialog").getByLabel("Title").fill("Optics");
   await b.page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+  // The new course opens once it is stored: going elsewhere before that is undone.
+  await expect(b.page.getByRole("heading", { name: "Optics" })).toBeVisible();
   await b.page.goto(`${siteURL}#/settings/sync`);
   await b.page.getByRole("button", { name: "Sync now" }).click();
   await expect(b.page.getByRole("alert")).toContainText("sync is paused and nothing more is sent", { timeout: 30_000 });

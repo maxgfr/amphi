@@ -88,7 +88,7 @@ export function loadSync(): Promise<void> {
   return loading;
 }
 
-const EMPTY: Required<{ [K in keyof Last]: undefined }> = { at: undefined, mode: undefined, skipped: undefined, problems: undefined, error: undefined };
+const EMPTY: Record<keyof Last, undefined> = { at: undefined, mode: undefined, skipped: undefined, problems: undefined, error: undefined };
 
 // Settings changed in another tab.
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("amphi-sync");

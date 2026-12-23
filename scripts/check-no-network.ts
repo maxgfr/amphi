@@ -16,6 +16,10 @@ const PDFJS = /^assets\/pdf-[\w.-]*\.js$/;
 
 // pptxgenjs (with JSZip), loaded only to export a slide deck.
 const PPTX = /^assets\/pptxgen[\w.-]*\.js$/;
+// The pages search engines read: the home page's tags and the about pages.
+const DESCRIBED = /^(?:index\.html|about\/(?:fr\/)?index\.html)$/;
+const ABOUT = /^about\/(?:fr\/)?index\.html$/;
+
 const SETTINGS = /^assets\/settings-[\w-]*\.js$/;
 
 // Hosts that may appear as inert strings, each with the reason it is safe,
@@ -23,8 +27,12 @@ const SETTINGS = /^assets\/settings-[\w-]*\.js$/;
 const ALLOWED_HOSTS: [string, string, RegExp?][] = [
   ["react.dev", "React's minified-error decoder URL inside thrown Error messages"],
   ["www.w3.org", "SVG/XHTML namespace URIs, never dereferenced"],
-  ["amphi.maxgfr.fr", "the site's own address, in a <link rel=canonical> and in the Ollama command to copy"],
-  ["maxgfr.github.io", "the site's old address, where move.html gets the data to copy after a click: a window of the browser, never a request", /^move\.html$/],
+  ["amphi.maxgfr.fr", "the site's own address, in the canonical, preview and structured data tags and in the Ollama command to copy"],
+  ["schema.org", "the vocabulary named in the structured data, never requested", DESCRIBED],
+  ["maxgfr.fr", "the author's address in the structured data, and a link on the about pages", DESCRIBED],
+  ["verbatim.maxgfr.fr", "a link to another app on the about pages", ABOUT],
+  ["aparte.maxgfr.fr", "a link to another app on the about pages", ABOUT],
+  ["maxgfr.github.io", "the site's old address, where move.html gets the data to copy after a click: a window of the browser, never a request; the about pages link to Cursus there", /^(?:move\.html|about\/(?:fr\/)?index\.html)$/],
   ["github.com", "the 'Source' links and the token creation link: anchors the user chooses to follow, not requests"],
   ["api.github.com", "the user's own data repository, called only after the user connects it in Sync settings; index.html's connect-src allows it"],
   ["json-schema.org", "JSON Schema identifiers inside the AI SDK, never requested"],

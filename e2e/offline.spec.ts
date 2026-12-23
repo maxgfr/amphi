@@ -158,6 +158,16 @@ test("the page that brings over the data of the old address is not answered with
   await expect(page.getByRole("heading", { name: "Bring your data here" })).toBeVisible();
 });
 
+test("the pages search engines read are not answered with the app", async ({ page }) => {
+  await page.goto(siteURL);
+  await expect(page).toHaveTitle(/study notes, quizzes and flashcards/);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.goto(`${siteURL}about/`);
+  await expect(page.getByRole("heading", { level: 1, name: "From the lecture to the exam" })).toBeVisible();
+  expect(await (await page.request.get(`${siteURL}robots.txt`)).text()).toContain("Sitemap: https://amphi.maxgfr.fr/sitemap.xml");
+});
+
 test("the service worker never serves what another site of the origin cached", async ({ page }) => {
   // maxgfr.github.io, the old address, is shared by every project page: any of them can write a cache named as it likes.
   await page.goto(siteURL);

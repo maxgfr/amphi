@@ -363,7 +363,7 @@ function DeviceSettings() {
 }
 
 function Privacy() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   return (
     <div className="prose">
       <p>{t("amphi has no server and no account. Everything stays in this browser until you send it somewhere yourself:", "amphi n'a ni serveur ni compte. Tout reste dans ce navigateur jusqu'à ce que vous l'envoyiez vous-même quelque part :", "amphi hat weder Server noch Konto. Alles bleibt in diesem Browser, bis Sie es selbst irgendwohin senden:")}</p>
@@ -374,6 +374,11 @@ function Privacy() {
         <li>{t("from Hugging Face, the speech and voice models, downloaded once after you see their size.", "depuis Hugging Face, les modèles de parole et de voix, téléchargés une fois après avoir vu leur taille.", "von Hugging Face die Sprach- und Stimmmodelle, einmalig heruntergeladen, nachdem Sie ihre Größe gesehen haben.")}</li>
       </ul>
       <p>{t("The page's security policy blocks every other address, and no analytics or third-party script is loaded.", "La politique de sécurité de la page bloque toute autre adresse, et aucun script de mesure ou tiers n'est chargé.", "Die Sicherheitsrichtlinie der Seite blockiert jede andere Adresse, und es werden keine Analyse- oder Drittanbieter-Skripte geladen.")}</p>
+      <p>
+        <a href={lang === "fr" ? "./about/fr/" : "./about/"} target="_blank" rel="noopener">
+          {t("About amphi", "À propos d'amphi", "Über amphi")}
+        </a>
+      </p>
       <p>
         <a href="https://github.com/maxgfr/amphi" target="_blank" rel="noopener noreferrer">
           {t("Source code", "Code source", "Quellcode")}

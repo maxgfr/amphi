@@ -8,19 +8,57 @@
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>amphi: follow your courses with AI</title>
-    <meta name="description" content="Record and import your lectures, then get summaries, mind maps, quizzes, flashcards, slides, podcasts and video summaries, grounded in your own sources. No account, no server: your data stays in your browser and your own GitHub repository." />
+    <title>amphi: AI study notes, quizzes and flashcards from lectures</title>
+    <meta name="description" content="Record a lecture or import its PDF, and get a transcript, a summary, a mind map, a quiz and flashcards that cite the page or the minute. Runs in your browser." />
+    <link rel="canonical" href="https://amphi.maxgfr.fr/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="amphi" />
+    <meta property="og:title" content="amphi: AI study notes, quizzes and flashcards from lectures" />
+    <meta property="og:description" content="Record a lecture or import its PDF, and get a transcript, a summary, a mind map, a quiz and flashcards that cite the page or the minute. Runs in your browser." />
+    <meta property="og:url" content="https://amphi.maxgfr.fr/" />
+    <meta property="og:image" content="https://amphi.maxgfr.fr/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "amphi",
+        "url": "https://amphi.maxgfr.fr/",
+        "description": "Record a lecture or import its PDF, and get a transcript, a summary, a mind map, a quiz and flashcards that cite the page or the minute. Runs in your browser.",
+        "image": "https://amphi.maxgfr.fr/og.png",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Any",
+        "inLanguage": ["en", "fr", "de"],
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR"
+        },
+        "sameAs": "https://github.com/maxgfr/amphi",
+        "author": {
+          "@type": "Person",
+          "name": "Maxime Golfier",
+          "url": "https://maxgfr.fr/"
+        }
+      }
+    </script>
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-title" content="amphi" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#1b1e24" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#06080b" media="(prefers-color-scheme: dark)" />
-    <link rel="canonical" href="https://amphi.maxgfr.fr/" />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
     <div id="root"></div>
-    <noscript>amphi runs entirely in your browser and needs JavaScript.</noscript>
+    <noscript>
+      <h1>amphi: study notes, quizzes and flashcards from your lectures</h1>
+      <p>Record a lecture or import its PDF, then get a transcript, a summary and a quiz that cite their source. amphi runs entirely in your browser and needs JavaScript. <a href="./about/">Read how it works</a>.</p>
+    </noscript>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

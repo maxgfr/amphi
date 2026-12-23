@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://amphi.maxgfr.fr/sitemap.xml

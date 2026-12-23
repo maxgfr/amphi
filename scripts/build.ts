@@ -125,8 +125,8 @@ const files: string[] = [];
 const hash = createHash("sha256");
 for await (const p of walk(dist)) {
   const rel = relative(dist, p);
-  // move.html stands apart: the service worker neither keeps nor answers it.
-  if (rel === ".nojekyll" || rel === "move.html") continue;
+  // These stand apart (moving old data, what search engines read): the service worker neither keeps nor answers them.
+  if (/^(?:\.nojekyll|move\.html|robots\.txt|sitemap\.xml|og\.png|about\/.+)$/.test(rel)) continue;
   files.push(rel);
   hash.update(rel).update(new Uint8Array(await Bun.file(p).arrayBuffer()));
 }

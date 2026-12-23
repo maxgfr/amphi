@@ -77,8 +77,8 @@ sw.addEventListener("fetch", (event: FetchEvent) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
-  // Brings over the data of the old address: a page of its own.
-  if (url.origin + url.pathname === abs("./move.html")) return;
+  // Pages and files outside the app: moving the data of the old address, what search engines read.
+  if (/^(?:move\.html|robots\.txt|sitemap\.xml|og\.png|about(?:\/.*)?)$/.test(url.pathname.slice(scope.pathname.length))) return;
   // Navigations always get the app shell: routing lives in the hash.
   const key = req.mode === "navigate" ? abs("./") : url.origin + url.pathname;
   event.respondWith(

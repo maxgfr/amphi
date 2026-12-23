@@ -24,7 +24,12 @@ interface AmphiDB extends DBSchema {
 let opened: Promise<IDBPDatabase<AmphiDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<AmphiDB>> {
-  opened ??= openDB<AmphiDB>(NAME, VERSION, {
+  if (opened) return opened;
+  // A connection that failed to open or that is gone is forgotten: the next read or write opens another.
+  const forget = () => {
+    if (opened === p) opened = null;
+  };
+  const p: Promise<IDBPDatabase<AmphiDB>> = openDB<AmphiDB>(NAME, VERSION, {
     upgrade(d) {
       d.createObjectStore("courses", { keyPath: "id" });
       d.createObjectStore("lessons", { keyPath: "id" }).createIndex("courseId", "courseId");
@@ -40,11 +45,15 @@ export function db(): Promise<IDBPDatabase<AmphiDB>> {
     },
     blocking() {
       // A newer version opened in another tab: let it upgrade.
-      void opened?.then((x) => x.close());
-      opened = null;
+      void p.then((x) => x.close());
+      forget();
     },
+    // The browser closed it: iOS does so to a page left in the background.
+    terminated: forget,
   });
-  return opened;
+  p.catch(forget);
+  opened = p;
+  return p;
 }
 
 /** For tests: forget the open connection (fake-indexeddb is reset between files). */
@@ -109,19 +118,29 @@ export async function listAll<T extends Table>(table: T): Promise<Tables[T][]> {
   return (await (await db()).getAll(table)) as Tables[T][];
 }
 
+const stamped = <R extends Base>(r: R): R => ({ ...r, updatedAt: Math.max(Date.now(), r.updatedAt + 1) });
+
 /** Write a record, stamping `updatedAt`. */
 export async function put<T extends Table>(table: T, record: Tables[T]): Promise<Tables[T]> {
-  const r = { ...record, updatedAt: Math.max(Date.now(), record.updatedAt + 1) } as Tables[T];
+  const r = stamped(record);
   await (await db()).put(table, r as never);
   changed(table);
   return r;
 }
 
+/** Read a record and write what `edit` makes of it in one transaction: of two changes at once, neither undoes the other. */
+async function change<T extends Table>(table: T, id: Id, edit: (cur: Tables[T]) => Tables[T] | undefined): Promise<Tables[T] | undefined> {
+  const tx = (await db()).transaction(table as "courses", "readwrite");
+  const cur = (await tx.store.get(id)) as Tables[T] | undefined;
+  const next = cur && edit(cur);
+  await Promise.all([next && tx.store.put(next as never), tx.done]);
+  if (next) changed(table);
+  return next;
+}
+
 /** Change some fields of a record. */
-export async function update<T extends Table>(table: T, id: Id, patch: Partial<Tables[T]>): Promise<Tables[T] | undefined> {
-  const cur = await get(table, id);
-  if (!cur) return undefined;
-  return put(table, { ...cur, ...patch });
+export function update<T extends Table>(table: T, id: Id, patch: Partial<Tables[T]>): Promise<Tables[T] | undefined> {
+  return change(table, id, (cur) => (live(cur) ? stamped({ ...cur, ...patch }) : undefined));
 }
 
 /** Write a record as it came from elsewhere (sync, import), keeping its times. */
@@ -132,12 +151,7 @@ export async function putRaw<T extends Table>(table: T, record: Tables[T]): Prom
 
 /** Delete as a tombstone, so the deletion syncs. */
 export async function remove(table: Table, id: Id): Promise<void> {
-  const d = await db();
-  const cur = (await d.get(table, id)) as Base | undefined;
-  if (!cur || cur.deletedAt) return;
-  const now = Date.now();
-  await d.put(table, { ...cur, deletedAt: now, updatedAt: Math.max(now, cur.updatedAt + 1) } as never);
-  changed(table);
+  await change(table, id, (cur) => (cur.deletedAt ? undefined : stamped({ ...cur, deletedAt: Date.now() })));
 }
 
 /** Delete a course or a topic and everything in it, the trash included. */

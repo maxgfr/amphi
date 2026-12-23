@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
-import { IDBFactory } from "fake-indexeddb";
-import { emptyTrash, fresh, get, list, listAll, listTrash, purgeTrash, put, putBlob, remove, removeCourse, resetDbForTests, restore, trash, update } from "./db.ts";
+import { forceCloseDatabase, IDBFactory } from "fake-indexeddb";
+import { openDB, unwrap } from "idb";
+import { db, emptyTrash, fresh, get, list, listAll, listTrash, purgeTrash, put, putBlob, remove, removeCourse, resetDbForTests, restore, trash, update } from "./db.ts";
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -17,6 +18,28 @@ test("records are written, read, updated and deleted as tombstones", async () =>
   expect(await list("courses")).toEqual([]);
   const all = await listAll("courses");
   expect(all[0]?.deletedAt).toBeNumber();
+});
+
+test("two changes of one record at once are both kept", async () => {
+  const c = await put("courses", { ...fresh(), kind: "course", title: "Physics" });
+  await Promise.all([update("courses", c.id, { title: "Physics II" }), update("courses", c.id, { language: "fr" })]);
+  expect(await get("courses", c.id)).toMatchObject({ title: "Physics II", language: "fr" });
+});
+
+test("a database that failed to open is opened again at the next try", async () => {
+  // Any failure will do: here, a database of a later version.
+  const later = await openDB("amphi", 99);
+  later.close();
+  expect(await list("courses").catch((e: Error) => e.name)).toBe("VersionError");
+  globalThis.indexedDB = new IDBFactory();
+  expect(await list("courses")).toEqual([]);
+});
+
+test("a connection the browser closed is opened again", async () => {
+  await put("courses", { ...fresh(), kind: "course", title: "Physics" });
+  forceCloseDatabase(unwrap(await db()) as never);
+  await Bun.sleep(5);
+  expect((await list("courses")).map((c) => c.title)).toEqual(["Physics"]);
 });
 
 test("deleting a course deletes what is in it", async () => {

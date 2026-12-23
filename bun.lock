@@ -25,7 +25,7 @@
         "onnxruntime-web": "1.31.1",
         "pdfjs-dist": "6.5.438",
         "pptxgenjs": "4.0.1",
-        "pqbox": "^1.4.0",
+        "pqbox": "^1.4.2",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "sql.js": "1.17.0",
@@ -495,7 +495,7 @@
 
     "pptxgenjs": ["pptxgenjs@4.0.1", "", { "dependencies": { "@types/node": "^22.8.1", "https": "^1.0.0", "image-size": "^1.2.1", "jszip": "^3.10.1" } }, "sha512-TeJISr8wouAuXw4C1F/mC33xbZs/FuEG6nH9FG1Zj+nuPcGMP5YRHl6X+j3HSUnS1f3at6k75ZZXPMZlA5Lj9A=="],
 
-    "pqbox": ["pqbox@1.4.0", "", {}, "sha512-pZr3T7Oyx2QMObhbaZX41MGnlS9z9/nj4SEIfsp1sWzd97ML6qBjf3tNhpzuPsj9tkkLUvXvYmEPH7z7d1JYVQ=="],
+    "pqbox": ["pqbox@1.4.2", "", {}, "sha512-14XJnX4/gGuD7DWGVna84WeMLVg+dS4h4oC9LxilHTEfaaOSx7dXF+sHmVdtd0ieqpwg9SDj83OaLhbaGpDg5A=="],
 
     "process-nextick-args": ["process-nextick-args@2.0.1", "", {}, "sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag=="],
 

@@ -101,3 +101,26 @@ test("a recording cut short by a closed tab is recovered from what reached the d
   await expect(page.getByRole("button", { name: "Recover the recording" })).toHaveCount(0);
   await w.assertClean();
 });
+
+test("a tab closed as the first ten seconds were being counted loses none of them", async ({ page }) => {
+  await newCourse(page, "Law");
+  const courseId = /#\/c\/([^/?]+)/.exec(page.url())?.[1] ?? "";
+  // What such a tab leaves: the chunk, and a draft that does not count it yet.
+  await page.evaluate(async (id) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const r = indexedDB.open("amphi");
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    const tx = db.transaction("meta", "readwrite");
+    const now = Date.now();
+    tx.objectStore("meta").put({ id: "cut", courseId: id, mime: "audio/webm", startedAt: now - 10_000, elapsed: 9.8, markers: [], chunks: 0, updatedAt: now }, "recording");
+    tx.objectStore("meta").put(new Blob(["ten seconds"], { type: "audio/webm" }), "recording:cut:0");
+    await new Promise((resolve) => (tx.oncomplete = resolve));
+    db.close();
+  }, courseId);
+  await page.getByRole("link", { name: "Record a lecture" }).click();
+  await expect(page.getByText(/was interrupted \(about 0:09 saved\)/)).toBeVisible();
+  await page.getByRole("button", { name: "Recover the recording" }).click();
+  await expect(page.getByRole("heading", { name: /Recording of/ })).toBeVisible();
+});

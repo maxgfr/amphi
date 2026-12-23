@@ -17,6 +17,17 @@ test("what to do with a draft found on opening", () => {
   expect(recoveryState(draft("c", { chunks: 2 }), false)).toBe("interrupted");
 });
 
+test("a first chunk written just before the tab died is not taken for an empty recording", async () => {
+  const c = await put("courses", { ...fresh(), kind: "course", title: "Law" });
+  await saveDraft(draft(c.id));
+  const { setMeta } = await import("../data/db.ts");
+  await setMeta("recording:r1:0", new Blob(["aaaa"], { type: "audio/webm" }));
+  const found = (await loadDraft())!;
+  expect(found.chunks).toBe(0);
+  expect(recoveryState(found, false, (await draftChunks(found)).length)).toBe("interrupted");
+  expect((await recoverDraft(found)).size).toBe(4);
+});
+
 test("the container: Opus in WebM, else MP4", () => {
   expect(pickMime((t) => t.startsWith("audio/webm"))).toBe("audio/webm;codecs=opus");
   expect(pickMime((t) => t === "audio/mp4")).toBe("audio/mp4");

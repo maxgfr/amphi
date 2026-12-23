@@ -77,11 +77,12 @@ export type Recovery = "none" | "busy" | "empty" | "interrupted";
 /**
  * What to do with a draft found when the record screen opens: nothing without one; leave it when
  * another tab is still recording it; drop it when it holds no audio; otherwise offer to recover it.
+ * `onDisk` is the chunks really there (draftChunks): the draft counts one only after it is written.
  */
-export function recoveryState(d: Draft | undefined, recordingElsewhere: boolean): Recovery {
+export function recoveryState(d: Draft | undefined, recordingElsewhere: boolean, onDisk = d?.chunks ?? 0): Recovery {
   if (!d) return "none";
   if (recordingElsewhere) return "busy";
-  return d.chunks > 0 ? "interrupted" : "empty";
+  return onDisk > 0 ? "interrupted" : "empty";
 }
 
 /** Whether a tab holds the recording lock (Web Locks; released when that tab closes or crashes). */

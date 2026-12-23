@@ -9,7 +9,7 @@ import { clock, dateTime, useLang } from "../i18n.ts";
 import { go, href } from "../router.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Notice } from "../ui/kit.tsx";
-import { type Draft, discardDraft, loadDraft, recoverDraft, recordingElsewhere, recoveryState } from "./draft.ts";
+import { type Draft, discardDraft, draftChunks, loadDraft, recoverDraft, recordingElsewhere, recoveryState } from "./draft.ts";
 import { recorderState } from "./recorder.ts";
 
 /** The draft and what to do with it; an empty one is dropped. */
@@ -19,7 +19,7 @@ export function useRecovery(): { found: { draft: Draft; state: "busy" | "interru
     async () => {
       if (recorderState() !== "idle") return null;
       const d = await loadDraft();
-      const state = recoveryState(d, await recordingElsewhere());
+      const state = recoveryState(d, await recordingElsewhere(), d ? (await draftChunks(d)).length : 0);
       if (state === "empty" && d) await discardDraft(d);
       return d && (state === "busy" || state === "interrupted") ? { draft: d, state } : null;
     },

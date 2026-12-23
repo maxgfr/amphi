@@ -29,7 +29,7 @@ import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 import { tr } from "../i18n.ts";
 import { CryptoError, checkMatches, checkValue, decryptFile, deriveKeys, encryptFile, fromBase64, KDF_COSTS, type KdfCosts, type Keys, newSalt, objectName, toBase64 } from "./crypto.ts";
-import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, partsOf, type RecordsByTable, stableJson } from "./files.ts";
+import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, ownerOf, partsOf, type RecordsByTable, stableJson } from "./files.ts";
 import { type Change, type GitHub, gitBlobSha, type Head, MAX_FILE_BYTES, SyncError } from "./github.ts";
 
 export type Mode = "plain" | "encrypted";
@@ -409,10 +409,14 @@ async function round(o: SyncOptions): Promise<SyncResult> {
       next[logical] = { sha: plain, plain };
     }
   }
-  // Files of records that moved (a renamed course) or became tombstones.
+  // Files of records that moved (a renamed course) or became tombstones. One
+  // this device could not read (written by a newer amphi, edited by hand) holds
+  // a record it does not know: it stays, with its text, pages and transcript.
+  const unread = new Set(incoming.problems);
   for (const [logical, { stored }] of known) {
     const k = classify(logical);
     if (!k || k.kind === "blob" || k.kind === "header" || files.has(logical)) continue;
+    if (unread.has(logical) || unread.has(ownerOf(logical) ?? "")) continue;
     changes.push({ path: stored, remove: true });
   }
   changes.push(...blobChanges);

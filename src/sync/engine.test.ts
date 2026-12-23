@@ -147,6 +147,28 @@ describe("sync engine (plain)", () => {
     expect(fake.text("amphi/deleted/lessons.jsonl")).toContain(l.id);
   });
 
+  test("a record file this device cannot read stays in the repository, with its text", async () => {
+    const { fake, run } = setup();
+    const a = new Device();
+    const c = a.edit("courses", course());
+    const kept = a.edit("sources", note(c, "A text of its own."));
+    await run(a);
+    const before = paths(fake);
+    const json = before.find((p) => p.endsWith("/source.json")) ?? "";
+    // Written by a newer amphi, or by hand: one field is no longer what this amphi knows.
+    fake.commitFiles({ [json]: JSON.stringify({ ...kept, text: undefined, status: { step: 1 } }) });
+    const b = new Device();
+    const r = await run(b);
+    expect(r.problems).toEqual([json.slice("amphi/".length)]);
+    expect(b.live("sources")).toEqual([]);
+    expect(paths(fake)).toEqual(before);
+    expect(fake.text(json.replace("source.json", "text.md"))).toBe("A text of its own.");
+    // Still there after a round that has something to write.
+    b.edit("courses", { ...b.get<Course>("courses", c.id), language: "en" } as Course);
+    await run(b);
+    expect(paths(fake)).toEqual(before);
+  });
+
   test("the trash syncs: a trashed source keeps its file, a restore comes back, a purge is a deletion", async () => {
     const { fake, run } = setup();
     const a = new Device();

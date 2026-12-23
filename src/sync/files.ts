@@ -181,6 +181,13 @@ export function partsOf(path: string): string[] {
   return SOURCE_PARTS.map((p) => dir + p);
 }
 
+/** The record file a source's part or a readable copy belongs to. */
+export function ownerOf(path: string): string | null {
+  const source = /^(.*\/sources\/[^/]+\/)(?:text\.md|pages\.md|transcript\.json|transcript\.md)$/.exec(path);
+  if (source) return `${source[1]}source.json`;
+  return path.endsWith(".md") ? `${path.slice(0, -".md".length)}.json` : null;
+}
+
 // ---- readable copies
 
 const PAGE = /^<!-- amphi:page (\d+) -->$/m;

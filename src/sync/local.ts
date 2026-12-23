@@ -10,7 +10,7 @@
 import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 import { mergeRecords, type LocalStore } from "./engine.ts";
-import { blobPath, blobRefs, checkRecord, classify, courseDirFor, decode, encode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, namedFor, type RecordsByTable, type Snapshot } from "./files.ts";
+import { blobPath, blobRefs, checkRecord, classify, courseDirFor, decode, encode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, namedFor, ownerOf, type RecordsByTable, type Snapshot } from "./files.ts";
 
 /** Biggest backup read back, unpacked. */
 export const MAX_IMPORT_BYTES = 4 * 1000 * 1000 * 1000;
@@ -173,13 +173,6 @@ async function removeAt(root: FileSystemDirectoryHandle, path: string): Promise<
 }
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
-
-/** The record file a source's part or a readable copy belongs to. */
-function ownerOf(path: string): string | null {
-  const source = /^(.*\/sources\/[^/]+\/)(?:text\.md|pages\.md|transcript\.json|transcript\.md)$/.exec(path);
-  if (source) return `${source[1]}source.json`;
-  return path.endsWith(".md") ? `${path.slice(0, -".md".length)}.json` : null;
-}
 
 /** The name encodeRecords gave a record file: its folder for course.json, lesson.json and source.json, its own name otherwise. */
 function recordName(path: string): string {

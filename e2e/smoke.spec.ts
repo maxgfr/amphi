@@ -15,6 +15,26 @@ test("the app opens clean, in three languages", async ({ page }) => {
   await w.assertClean();
 });
 
+test.describe("west of Greenwich, in the evening", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("an exam keeps its date and a new lesson is dated today", async ({ page }) => {
+    // Already the 4th in UTC.
+    await page.clock.setFixedTime(new Date("2026-11-03T20:00:00-08:00"));
+    await page.goto(`${siteURL}#/courses`);
+    await page.getByRole("button", { name: "New course" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Title").fill("Optics");
+    await form.getByLabel("Exam date (optional)").fill("2026-11-10");
+    await form.getByRole("button", { name: "Create" }).click();
+    await expect(page.getByText("Exam in 7 days · Nov 10, 2026")).toBeVisible();
+    await page.getByRole("button", { name: "New lesson" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Lesson 1" })).toBeVisible();
+    await page.getByRole("main").getByRole("link", { name: "Optics" }).click();
+    await expect(page.getByRole("main").getByText("Nov 3, 2026")).toBeVisible();
+  });
+});
+
 test("a browser that refuses its storage is said so, not left on an empty screen", async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem("allowed")) return;

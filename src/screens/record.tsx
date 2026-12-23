@@ -7,9 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { get, list } from "../data/db.ts";
 import { useLive } from "../data/hooks.ts";
 import type { Id } from "../data/schema.ts";
-import { clock, dateOnly, useLang } from "../i18n.ts";
+import { calendarDay, clock, dateOnly, isoDay, useLang } from "../i18n.ts";
 import { go, href } from "../router.ts";
-import { isoDay } from "../speech/draft.ts";
 import { elapsed, level, markMoment, pauseRecording, resumeRecording, startRecording, stopRecording, useRecorder } from "../speech/recorder.ts";
 import { RecoveryNotice, useRecovery } from "../speech/recovery.tsx";
 import { courseHue, useOpenCourse } from "../ui/hue.ts";
@@ -106,7 +105,7 @@ export function RecordScreen({ courseId, lessonId }: { courseId: string; lessonI
               {lessons.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.title}
-                  {l.date ? ` · ${dateOnly(new Date(l.date).getTime())}` : ""}
+                  {l.date ? ` · ${calendarDay(l.date)}` : ""}
                 </option>
               ))}
             </select>

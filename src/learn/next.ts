@@ -3,6 +3,7 @@
 
 import { list } from "../data/db.ts";
 import type { Course, Id } from "../data/schema.ts";
+import { isoDay } from "../i18n.ts";
 
 export type StepKind = "setup-ai" | "create-course" | "transcribe" | "summarize-lesson" | "exam-soon" | "review-concept" | "next-lesson";
 
@@ -21,8 +22,9 @@ export interface Step {
 
 const DAY = 86_400_000;
 
+/** Days of the calendar: the one a clock changes lasts 23 or 25 hours, and still counts as one. */
 export function daysUntil(date: string, now = Date.now()): number {
-  return Math.ceil((new Date(`${date}T00:00:00`).getTime() - now) / DAY);
+  return (Date.parse(date) - Date.parse(isoDay(now))) / DAY;
 }
 
 /** Rules other modules add (Progress adds concepts to review). */

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { list, listTrash } from "../data/db.ts";
 import { useLive } from "../data/hooks.ts";
 import { type Course, TABLES } from "../data/schema.ts";
-import { count, dateOnly, type T, useLang } from "../i18n.ts";
+import { calendarDay, count, type T, useLang } from "../i18n.ts";
 import { go, href } from "../router.ts";
 import { daysUntil } from "../learn/next.ts";
 import { courseHue } from "../ui/hue.ts";
@@ -32,7 +32,7 @@ export function examLabel(date: string, t: T): string {
     const n = count(days, ["day", "days"], ["jour", "jours"], ["Tag", "Tagen"]);
     return t(`Exam in ${n}`, `Examen dans ${n}`, `Prüfung in ${n}`);
   }
-  return `${t("Exam", "Examen", "Prüfung")} ${dateOnly(new Date(date).getTime())}`;
+  return `${t("Exam", "Examen", "Prüfung")} ${calendarDay(date)}`;
 }
 
 /** "3 lessons" with the number set apart; a zero stays quiet. */

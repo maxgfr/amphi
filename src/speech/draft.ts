@@ -3,7 +3,7 @@
 // at most the last chunk. Stopping (or recovering) turns the chunks into one
 // file in the blob store and a source waiting for transcription.
 
-import { dateTime, tr } from "../i18n.ts";
+import { dateTime, isoDay, tr } from "../i18n.ts";
 import { deleteMeta, fresh, get, getMeta, list, put, putBlob, setMeta } from "../data/db.ts";
 import type { Id, Marker, Source } from "../data/schema.ts";
 
@@ -99,12 +99,6 @@ export function pickMime(isTypeSupported: (t: string) => boolean): string {
   for (const t of ["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm"]) if (isTypeSupported(t)) return t;
   return "";
 }
-
-/** YYYY-MM-DD in local time. */
-export const isoDay = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 /** The lesson a finished recording goes to, created (dated the recording's day) when asked for. */
 async function lessonFor(d: Pick<Draft, "courseId" | "lessonId" | "newLesson" | "startedAt">): Promise<Id | undefined> {

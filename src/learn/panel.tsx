@@ -9,7 +9,7 @@ import { ChatPanel } from "../chat/panel.tsx";
 import { fresh, get, list, put, update } from "../data/db.ts";
 import { useLive } from "../data/hooks.ts";
 import type { Artifact, Concept, Course, Id, Source } from "../data/schema.ts";
-import { colon, count, currentLang, dateOnly, relative, useLang } from "../i18n.ts";
+import { calendarDay, colon, count, currentLang, relative, useLang } from "../i18n.ts";
 import { go, href } from "../router.ts";
 import { hasText } from "../studio/panel.tsx";
 import type { QuizData } from "../studio/quiz-core.ts";
@@ -228,7 +228,7 @@ function ExamCountdown({ course }: { course: Course }) {
   const { t } = useLang();
   if (!course.examDate) return null;
   const days = daysUntil(course.examDate);
-  const when = dateOnly(new Date(`${course.examDate}T00:00:00`).getTime());
+  const when = calendarDay(course.examDate);
   const text =
     days < 0
       ? t(`The exam was on ${when}.`, `L'examen a eu lieu le ${when}.`, `Die Prüfung war am ${when}.`)

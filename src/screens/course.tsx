@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { fresh, get, list, put } from "../data/db.ts";
 import { useLive } from "../data/hooks.ts";
-import { count, dateOnly, relative, useLang } from "../i18n.ts";
+import { calendarDay, count, isoDay, relative, useLang } from "../i18n.ts";
 import { go, href } from "../router.ts";
 import { courseHue, useOpenCourse } from "../ui/hue.ts";
 import { Icon } from "../ui/icons.tsx";
@@ -56,7 +56,7 @@ export function CourseScreen({ id, tab }: { id: string; tab?: string }) {
 
   const addLesson = async () => {
     const n = lessons.length + 1;
-    const lesson = await put("lessons", { ...fresh(), courseId: id, title: t(`Lesson ${n}`, `Séance ${n}`, `Sitzung ${n}`), date: new Date().toISOString().slice(0, 10), order: n });
+    const lesson = await put("lessons", { ...fresh(), courseId: id, title: t(`Lesson ${n}`, `Séance ${n}`, `Sitzung ${n}`), date: isoDay(Date.now()), order: n });
     go(href.lesson(lesson.id));
   };
 
@@ -100,7 +100,7 @@ export function CourseScreen({ id, tab }: { id: string; tab?: string }) {
           </div>
         </div>
         {sendError ? <Notice kind="error">{sendError}</Notice> : null}
-        {course.examDate ? <p className="divider-facts">{examLabel(course.examDate, t)} · {dateOnly(new Date(course.examDate).getTime())}</p> : null}
+        {course.examDate ? <p className="divider-facts">{examLabel(course.examDate, t)} · {calendarDay(course.examDate)}</p> : null}
         {course.searchedAt ? <p className="divider-facts">{t(`Sources searched on the web ${relative(course.searchedAt)}`, `Sources cherchées sur le web ${relative(course.searchedAt)}`, `Quellen im Web gesucht ${relative(course.searchedAt)}`)}</p> : null}
         <Tabs tabs={tabs} value={current} onChange={(k) => go(href.course(id, k))} label={t("Course sections", "Sections du cours", "Kursbereiche")} />
       </header>
@@ -130,7 +130,7 @@ export function CourseScreen({ id, tab }: { id: string; tab?: string }) {
                             {count(n, ["source", "sources"], ["source", "sources"], ["Quelle", "Quellen"])}
                           </span>
                         </span>
-                        {l.date ? <span className="list-end">{dateOnly(new Date(l.date).getTime())}</span> : null}
+                        {l.date ? <span className="list-end">{calendarDay(l.date)}</span> : null}
                         <Icon name="chevron-right" />
                       </a>
                     </li>

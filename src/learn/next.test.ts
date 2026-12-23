@@ -26,3 +26,20 @@ test("pending transcriptions, close exams and unused lessons come up", async () 
 test("days until a date", () => {
   expect(daysUntil("2026-11-04", new Date("2026-10-30T12:00:00").getTime())).toBe(5);
 });
+
+test("days until a date count the days of the calendar, on the day the clocks change too", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/Paris";
+  try {
+    const at = (s: string) => new Date(s).getTime();
+    // 25 hours long: tomorrow is still tomorrow.
+    expect(daysUntil("2026-10-26", at("2026-10-25T00:30:00"))).toBe(1);
+    expect(daysUntil("2026-10-25", at("2026-10-25T23:30:00"))).toBe(0);
+    // 23 hours long.
+    expect(daysUntil("2026-03-30", at("2026-03-29T00:30:00"))).toBe(1);
+    expect(daysUntil("2026-10-24", at("2026-10-25T00:30:00"))).toBe(-1);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});

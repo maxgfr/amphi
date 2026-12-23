@@ -105,6 +105,15 @@ export function languageName(code: string): string {
 export const dateTime = (ms: number, l: Lang = lang) => new Intl.DateTimeFormat(l, { dateStyle: "medium", timeStyle: "short" }).format(ms);
 export const dateOnly = (ms: number, l: Lang = lang) => new Intl.DateTimeFormat(l, { dateStyle: "medium" }).format(ms);
 
+/** The day it is here, YYYY-MM-DD. */
+export const isoDay = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** A YYYY-MM-DD in words: the same day wherever it is read. */
+export const calendarDay = (date: string, l: Lang = lang) => new Intl.DateTimeFormat(l, { dateStyle: "medium", timeZone: "UTC" }).format(Date.parse(date));
+
 /** "3 days ago", "in 2 hours". */
 export function relative(ms: number, now = Date.now(), l: Lang = lang): string {
   const rtf = new Intl.RelativeTimeFormat(l, { numeric: "auto" });

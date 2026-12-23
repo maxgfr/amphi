@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getMeta, setMeta } from "../data/db.ts";
-import { bytes, count, relative, type T, useLang } from "../i18n.ts";
+import { bytes, count, isoDay, relative, type T, useLang } from "../i18n.ts";
 import { deleteSecret, setSecret } from "../secrets.ts";
 import { Field, Notice, saveFile, Segmented } from "../ui/kit.tsx";
 import type { Header } from "./files.ts";
@@ -538,7 +538,7 @@ function ZipBackup() {
       const lacks = without ? [] : await missingFiles(dbStore);
       setMissing(lacks);
       if (lacks.length) return;
-      saveFile(await exportZip(dbStore), `amphi-${new Date().toISOString().slice(0, 10)}.zip`);
+      saveFile(await exportZip(dbStore), `amphi-${isoDay(Date.now())}.zip`);
     } catch (e) {
       setMsg({ kind: "error", text: `${t("No backup was made: ", "Aucune sauvegarde n'a été faite : ", "Es wurde keine Sicherung erstellt: ")}${e instanceof Error ? e.message : String(e)}` });
     } finally {

@@ -9,6 +9,7 @@ import type { QuizData } from "../studio/quiz-core.ts";
 import type { FlashcardsData } from "../studio/cards.ts";
 import type { MindmapData } from "../studio/render/mindmap-tree.ts";
 import type { ReportData } from "../studio/report.tsx";
+import { isoDay } from "../i18n.ts";
 import { fresh, listAll, put, removeCourse, trash } from "./db.ts";
 import type { Artifact, Course, Id } from "./schema.ts";
 
@@ -130,10 +131,10 @@ export async function hasDemo(): Promise<boolean> {
 export async function loadDemo(lang: string, now = Date.now()): Promise<Course> {
   const m = lang.startsWith("fr") ? FR : EN;
   const language = lang.startsWith("fr") ? "fr" : "en";
-  const exam = new Date(now + 12 * DAY).toISOString().slice(0, 10);
+  const exam = isoDay(now + 12 * DAY);
   const course = await put("courses", { ...fresh(now), kind: "course", title: m.course, hue: 2, language, examDate: exam, demo: true });
   const lessons = await Promise.all(
-    [m.lesson1, m.lesson2].map((title, i) => put("lessons", { ...fresh(now - (2 - i) * DAY), courseId: course.id, title, order: i + 1, date: new Date(now - (2 - i) * 7 * DAY).toISOString().slice(0, 10) })),
+    [m.lesson1, m.lesson2].map((title, i) => put("lessons", { ...fresh(now - (2 - i) * DAY), courseId: course.id, title, order: i + 1, date: isoDay(now - (2 - i) * 7 * DAY) })),
   );
   const sources = await Promise.all(m.notes.map(([title, text], i) => put("sources", { ...fresh(now + i), courseId: course.id, lessonId: lessons[i]!.id, kind: "text", title, text, status: "ready" })));
   const concepts = conceptRecords(m.concepts, course.id, now);

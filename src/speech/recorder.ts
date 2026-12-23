@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from "react";
 import type { Id, Marker, Source } from "../data/schema.ts";
 import { tr } from "../i18n.ts";
-import { type Draft, finishDraft, LOCK, newDraftId, pickMime, saveChunk, saveDraft } from "./draft.ts";
+import { clearWay, type Draft, finishDraft, LOCK, newDraftId, pickMime, recordingElsewhere, saveChunk, saveDraft } from "./draft.ts";
 
 export type RecState = "idle" | "starting" | "recording" | "paused" | "stopping";
 
@@ -76,7 +76,26 @@ export function level(): number {
 
 const draft = (): Draft => ({ ...base!, elapsed: Math.round(elapsed() * 10) / 10, markers: snap.markers, chunks: written, updatedAt: Date.now() });
 /** Writes run one after the other, so the draft on disk never counts a chunk that is not there. */
-const queue = (fn: () => Promise<unknown>) => (writes = writes.then(fn).catch(() => {}));
+const queue = (fn: () => Promise<unknown>) => (writes = writes.then(fn).then(onDisk, notOnDisk));
+
+/** Set while what is recorded does not reach the disk (no room left for this site): said once, taken back when it does again. */
+let unsaved = false;
+function onDisk() {
+  if (!unsaved || written < chunks.length) return;
+  unsaved = false;
+  emit({ error: undefined });
+}
+function notOnDisk() {
+  if (unsaved || (snap.state !== "recording" && snap.state !== "paused")) return;
+  unsaved = true;
+  emit({
+    error: tr(
+      "This browser has no room left to save the recording as it goes. It continues, but do not close this tab: stop it here, or free some space.",
+      "Ce navigateur n'a plus de place pour sauvegarder l'enregistrement au fur et à mesure. Il continue, mais ne fermez pas cet onglet : arrêtez-le ici, ou libérez de l'espace.",
+      "Dieser Browser hat keinen Platz mehr, um die Aufnahme laufend zu sichern. Sie läuft weiter, aber schließen Sie diesen Tab nicht: Beenden Sie sie hier oder schaffen Sie Platz.",
+    ),
+  });
+}
 
 async function keepAwake() {
   if (wake || document.visibilityState !== "visible") return;
@@ -107,6 +126,7 @@ export async function startRecording(where: { courseId: Id; lessonId?: Id; newLe
   emit({ state: "starting", courseId: where.courseId, lessonId: where.lessonId, markers: [], error: undefined, saved: undefined });
   try {
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) throw new Error(tr("This browser cannot record audio.", "Ce navigateur ne peut pas enregistrer de son.", "Dieser Browser kann keinen Ton aufnehmen."));
+    if (await recordingElsewhere()) throw new Error(tr("A recording is running in another tab or window.", "Un enregistrement est en cours dans un autre onglet ou une autre fenêtre.", "In einem anderen Tab oder Fenster läuft eine Aufnahme."));
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
     const mime = pickMime((t) => MediaRecorder.isTypeSupported(t));
     // 32 kb/s Opus is plenty for speech, and keeps an hour and a half under the providers' 25 MB.
@@ -114,19 +134,23 @@ export async function startRecording(where: { courseId: Id; lessonId?: Id; newLe
     base = { id: newDraftId(), courseId: where.courseId, lessonId: where.lessonId, newLesson: where.newLesson, mime: media.mimeType || mime, startedAt: Date.now() };
     chunks = [];
     written = 0;
+    unsaved = false;
     accumulated = 0;
     writes = Promise.resolve();
     media.addEventListener("dataavailable", (e) => {
       if (!e.data.size) return;
       chunks.push(e.data);
-      const n = chunks.length - 1;
+      // With the chunks that did not reach the disk before it, in order.
       queue(async () => {
-        await saveChunk(draft(), n, e.data);
-        written = Math.max(written, n + 1);
+        for (let next = chunks[written]; next; next = chunks[written]) {
+          await saveChunk(draft(), written, next);
+          written++;
+        }
       });
     });
     media.addEventListener("error", () => void stopRecording());
     for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => void stopRecording());
+    await clearWay(where.courseId);
     await saveDraft(draft());
     try {
       audio = new AudioContext();
@@ -207,7 +231,7 @@ export async function stopRecording(): Promise<Source | null> {
     const source = await finishDraft(draft(), chunks, total);
     cleanup();
     chunks = [];
-    emit({ state: "idle", markers: [], saved: source.id });
+    emit({ state: "idle", markers: [], error: undefined, saved: source.id });
     return source;
   } catch (e) {
     // The chunks stay on disk: the record screen offers to recover them.

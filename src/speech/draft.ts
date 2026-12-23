@@ -61,6 +61,17 @@ export async function discardDraft(d: Draft): Promise<void> {
   if (cur?.id === d.id) await deleteMeta(DRAFT);
 }
 
+/**
+ * There is one draft at a time: before a new recording takes its place, an
+ * interrupted one is kept as a source (in `courseId` when its own course is gone).
+ */
+export async function clearWay(courseId: Id): Promise<void> {
+  const d = await loadDraft();
+  if (!d) return;
+  if (!(await draftChunks(d)).length) return discardDraft(d);
+  await recoverDraft((await get("courses", d.courseId)) ? d : { ...d, courseId, lessonId: undefined });
+}
+
 export type Recovery = "none" | "busy" | "empty" | "interrupted";
 
 /**

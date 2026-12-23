@@ -65,12 +65,14 @@ test("a course made on one device reaches another through a GitHub repository, a
   await b.page.goto(`${siteURL}#/settings/sync`);
   await expect(b.page.getByRole("status")).toContainText("1 change waiting");
   await b.page.getByRole("button", { name: "Sync now" }).click();
-  await expect(b.page.getByRole("status")).not.toContainText("waiting");
+  // Not just "Syncing…", which has nothing waiting either: the course is there.
+  await expect(b.page.getByRole("status")).toHaveText(/^Synced [^.]*\.$/, { timeout: 30_000 });
+  expect([...fake.files().keys()].some((p) => p.startsWith("amphi/courses/optics-"))).toBe(true);
   await a.page.goto(`${siteURL}#/settings/sync`);
   await a.page.getByRole("button", { name: "Sync now" }).click();
-  await synced(a.page);
+  // "Synced" may still be the one before the click: the course itself says it arrived.
   await a.page.goto(`${siteURL}#/courses`);
-  await expect(a.page.getByRole("main").getByText("Optics")).toBeVisible();
+  await expect(a.page.getByRole("main").getByText("Optics")).toBeVisible({ timeout: 30_000 });
 
   await a.watched.assertClean();
   await b.watched.assertClean();

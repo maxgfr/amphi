@@ -111,6 +111,45 @@ test("end-to-end encrypted: the repository holds opaque objects; another device 
   await b.watched.assertClean();
 });
 
+test("a public repository: nothing is sent before the student agrees, at the start and when it becomes public later", async ({ browser }) => {
+  const fake = new FakeGitHub();
+  fake.isPrivate = false;
+  const a = await device(await browser.newContext(), fake);
+  await courseWithNote(a.page);
+  await fillRepo(a.page, fake);
+  await expect(a.page.getByRole("alert")).toContainText("This repository is public. Anyone on the internet will be able to read your courses");
+  const connect = a.page.getByRole("button", { name: "Connect and sync" });
+  await expect(connect).toBeDisabled();
+  await a.page.getByLabel("I understand, and want to use this public repository").check();
+  await connect.click();
+  await synced(a.page);
+  expect([...fake.files().keys()]).toContain("amphi/amphi.json");
+
+  // Connected while private, made public since.
+  const other = new FakeGitHub();
+  const b = await device(await browser.newContext(), other);
+  await courseWithNote(b.page);
+  await fillRepo(b.page, other);
+  await b.page.getByRole("button", { name: "Connect and sync" }).click();
+  await synced(b.page);
+  other.isPrivate = false;
+  const commits = other.count("POST /git/commits");
+  await b.page.goto(`${siteURL}#/courses`);
+  await b.page.getByRole("button", { name: "New course" }).click();
+  await b.page.getByRole("dialog").getByLabel("Title").fill("Optics");
+  await b.page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+  await b.page.goto(`${siteURL}#/settings/sync`);
+  await b.page.getByRole("button", { name: "Sync now" }).click();
+  await expect(b.page.getByRole("alert")).toContainText("sync is paused and nothing more is sent", { timeout: 30_000 });
+  await expect(b.page.getByText("Sync is paused: the repository is public, anyone can see it.")).toBeVisible();
+  expect(other.count("POST /git/commits")).toBe(commits);
+  await b.page.getByRole("button", { name: "Go on with this public repository" }).click();
+  await expect.poll(() => [...other.files().keys()].some((p) => p.startsWith("amphi/courses/optics-")), { timeout: 30_000 }).toBe(true);
+
+  await a.watched.assertClean();
+  await b.watched.assertClean();
+});
+
 test("a zip backup opens in a fresh browser", async ({ browser }) => {
   const a = await browser.newContext();
   const pa = await a.newPage();

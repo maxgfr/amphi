@@ -23,7 +23,7 @@ export const MAX_FILE_BYTES = 95 * 1000 * 1000;
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export type SyncErrorKind = "auth" | "not-found" | "permission" | "rate-limited" | "network" | "conflict" | "format" | "passphrase" | "setup" | "locked" | "downgrade";
+export type SyncErrorKind = "auth" | "not-found" | "permission" | "rate-limited" | "network" | "conflict" | "format" | "passphrase" | "setup" | "locked" | "downgrade" | "public";
 
 export class SyncError extends Error {
   override name = "SyncError";
@@ -140,10 +140,17 @@ interface TreeAnswer {
   truncated?: boolean;
 }
 
+interface RepoInfo {
+  default_branch: string;
+  private?: boolean;
+}
+
 export interface GitHub {
   /** The branch's head and files; null for an empty repository or a branch not created yet. */
   head(): Promise<Head | null>;
   read(sha: string): Promise<Uint8Array>;
+  /** Whether anyone can read the repository: it does not say it is private. */
+  isPublic(): Promise<boolean>;
   /** One commit on top of `base` (null: the first one). Throws a "conflict" SyncError when the branch moved. */
   commit(base: Head | null, changes: Change[], message: (files: number) => string): Promise<string>;
 }
@@ -160,6 +167,7 @@ export function github(o: GitHubOptions): GitHub {
   const maxWait = o.maxWaitMs ?? MAX_WAIT_MS;
   let branchName = o.branch?.trim() || null;
   let cached: Head | null = null;
+  let info: RepoInfo | null = null;
 
   async function call(method: string, path: string, co: { body?: unknown; accept?: string; fresh?: boolean } = {}): Promise<Response> {
     const url = path.startsWith("/") ? `${api}${path}` : path ? `${repoUrl}/${path}` : repoUrl;
@@ -195,11 +203,14 @@ export function github(o: GitHubOptions): GitHub {
     return (await res.json()) as T;
   }
 
-  async function repoInfo(): Promise<{ default_branch: string }> {
+  async function repoInfo(): Promise<RepoInfo> {
     const res = await call("GET", "", { fresh: true });
     if (res.status === 404) throw new SyncError("not-found", `GitHub repository ${o.owner}/${o.repo} not found, or the token cannot access it`);
-    return json(res, "repository");
+    info = await json<RepoInfo>(res, "repository");
+    return info;
   }
+
+  const isPublic = async () => (info ?? (await repoInfo())).private !== true;
 
   async function branch(): Promise<string> {
     branchName ??= (await repoInfo()).default_branch;
@@ -341,7 +352,7 @@ export function github(o: GitHubOptions): GitHub {
     return made.sha;
   }
 
-  return { head, read, commit };
+  return { head, read, isPublic, commit };
 }
 
 export type GitHubProblem = "token" | "not-found" | "no-access" | "read-only" | "rate-limited" | "network";

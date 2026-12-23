@@ -21,6 +21,8 @@ export interface SyncConfig {
   mode: Mode;
   media: boolean;
   auto: boolean;
+  /** The student agreed to sync with a repository anyone can read. */
+  publicOk?: boolean;
 }
 
 export const TOKEN_SECRET = "github-token";
@@ -129,6 +131,7 @@ async function runOnce(): Promise<SyncResult | null> {
           stateKey: stateKeyOf(c),
           mode: c.mode,
           passphrase: passphrase ?? undefined,
+          publicOk: c.publicOk,
           media: c.media,
         });
       } finally {

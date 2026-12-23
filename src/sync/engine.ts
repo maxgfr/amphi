@@ -77,6 +77,8 @@ export interface SyncOptions {
   /** For a repository amphi has not written to yet; an existing one says its own mode, except that "encrypted" here is never lowered to "plain". */
   mode?: Mode;
   passphrase?: string;
+  /** The student agreed that this repository is public: without it, nothing goes to a repository anyone can read. */
+  publicOk?: boolean;
   /** Push and fetch media files (PDF, audio, video). */
   media: boolean;
   /** Argon2id costs: the format's (KDF_COSTS) unless a test passes small ones. Never read from amphi.json. */
@@ -252,6 +254,8 @@ async function round(o: SyncOptions): Promise<SyncResult> {
   const { gh, store } = o;
   const maxFile = o.maxFileBytes ?? MAX_FILE_BYTES;
   const head: Head | null = await gh.head();
+  // Asked at each round: a private repository can be made public at any time.
+  if (!o.publicOk && (await gh.isPublic())) throw new SyncError("public", "This repository is public");
   const remote = head?.files ?? new Map();
   let state = await store.getMeta<SyncState>(o.stateKey);
   const changes: Change[] = [];

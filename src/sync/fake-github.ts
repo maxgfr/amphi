@@ -45,6 +45,7 @@ export class FakeGitHub {
   defaultBranch = "main";
   token = "github_pat_test";
   accessible = true;
+  isPrivate = true;
   permissions = { admin: false, push: true, pull: true };
   offline = false;
   truncateAt = Number.POSITIVE_INFINITY;
@@ -112,7 +113,7 @@ export class FakeGitHub {
     if (p.startsWith("/users/")) return p.slice(7) === this.owner ? json({ login: this.owner }) : json({ message: "Not Found" }, 404);
     if (!inRepo || !this.accessible) return json({ message: "Not Found" }, 404);
     const body = req.method === "GET" ? undefined : ((await req.json()) as Record<string, unknown>);
-    if (route === "" && req.method === "GET") return json({ full_name: `${this.owner}/${this.repo}`, default_branch: this.defaultBranch, private: true, archived: false, permissions: this.permissions });
+    if (route === "" && req.method === "GET") return json({ full_name: `${this.owner}/${this.repo}`, default_branch: this.defaultBranch, private: this.isPrivate, archived: false, permissions: this.permissions });
     if (route.startsWith("/contents/") && req.method === "PUT") return this.putContents(route.slice("/contents/".length), body ?? {});
     if (!route.startsWith("/git/")) return json({ message: "Not Found" }, 404);
     if (this.refs.size === 0) return json({ message: "Git Repository is empty." }, 409);

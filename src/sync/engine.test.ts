@@ -67,6 +67,32 @@ describe("sync engine (plain)", () => {
     expect((err as SyncError).kind).toBe("setup");
   });
 
+  test("nothing goes to a public repository before it is agreed to, one that was private until now included", async () => {
+    const { fake, run } = setup();
+    const written = () => [...fake.files().values()].map((bytes) => new TextDecoder().decode(bytes)).join("\n");
+    const refused = async (d: Device, extra: Partial<SyncOptions> = {}) => {
+      let err: unknown;
+      await run(d, extra).catch((e) => (err = e));
+      return (err as SyncError | undefined)?.kind;
+    };
+    const a = new Device();
+    const c = a.edit("courses", course());
+    fake.isPrivate = false;
+    expect(await refused(a)).toBe("public");
+    expect(await refused(a, { mode: "encrypted", passphrase: "a long enough passphrase" })).toBe("public");
+    expect(paths(fake)).toEqual(["README.md"]);
+
+    fake.isPrivate = true;
+    await run(a);
+    fake.isPrivate = false;
+    a.edit("sources", note(c, "Written once it was public."));
+    expect(await refused(a)).toBe("public");
+    expect(written()).not.toContain("Written once it was public.");
+    // Agreed to: sync goes on where it was.
+    await run(a, { publicOk: true });
+    expect(written()).toContain("Written once it was public.");
+  });
+
   test("edits on both devices to different records merge; a rename moves the files", async () => {
     const { fake, run } = setup();
     const a = new Device();

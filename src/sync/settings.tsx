@@ -77,6 +77,12 @@ function errorText(t: T, e: NonNullable<SyncStatus["error"]>): string {
         "Ce dépôt était chiffré et demande maintenant des fichiers lisibles : rien n'a été écrit. Si ce n'est pas vous, quelqu'un d'autre y a accès. Pour l'accepter, déconnectez-le puis reconnectez-le.",
         "Dieses Repository war verschlüsselt und verlangt jetzt lesbare Dateien: Es wurde nichts geschrieben. Wenn Sie das nicht geändert haben, hat jemand anderes Zugriff. Um es zu akzeptieren, trennen Sie es und verbinden Sie es erneut.",
       );
+    case "public":
+      return t(
+        "This repository is public: anyone can see what is in it, so sync is paused and nothing more is sent. Make it private on GitHub, or agree to go on.",
+        "Ce dépôt est public : tout le monde peut voir ce qu'il contient, donc la synchro est en pause et plus rien n'est envoyé. Rendez-le privé sur GitHub, ou acceptez de continuer.",
+        "Dieses Repository ist öffentlich: Jeder kann seinen Inhalt sehen, deshalb pausiert die Synchronisierung und es wird nichts mehr gesendet. Machen Sie es auf GitHub privat oder stimmen Sie zu, fortzufahren.",
+      );
     case "locked":
       return t("Your keys are locked: unlock them to sync.", "Vos clés sont verrouillées : déverrouillez-les pour synchroniser.", "Ihre Schlüssel sind gesperrt: Entsperren Sie sie zum Synchronisieren.");
     case "format":
@@ -88,7 +94,21 @@ function errorText(t: T, e: NonNullable<SyncStatus["error"]>): string {
 
 const modeLabel = (t: T, mode: "plain" | "encrypted") => (mode === "plain" ? t("Readable files", "Fichiers lisibles", "Lesbare Dateien") : t("End-to-end encrypted", "Chiffré de bout en bout", "Ende-zu-Ende-verschlüsselt"));
 
-type Found = { config: Omit<SyncConfig, "mode" | "media" | "auto">; token: string; header: Header | null };
+/** What being public means for what is stored there. */
+const publicMeans = (t: T, mode: "plain" | "encrypted") =>
+  mode === "plain"
+    ? t(
+        "Anyone on the internet will be able to read your courses, notes, chats and recordings, and what was sent once may stay in copies even if you delete it.",
+        "Tout internet pourra lire vos cours, notes, discussions et enregistrements, et ce qui a été envoyé une fois peut rester dans des copies même si vous l'effacez.",
+        "Jeder im Internet kann Ihre Kurse, Notizen, Chats und Aufnahmen lesen, und was einmal gesendet wurde, kann in Kopien bleiben, auch wenn Sie es löschen.",
+      )
+    : t(
+        "Anyone on the internet will be able to copy the encrypted files, see when you sync and how much, and try to guess the passphrase for as long as they like.",
+        "Tout internet pourra copier les fichiers chiffrés, voir quand vous synchronisez et combien, et essayer de deviner la phrase de passe aussi longtemps que voulu.",
+        "Jeder im Internet kann die verschlüsselten Dateien kopieren, sehen, wann und wie viel Sie synchronisieren, und beliebig lange versuchen, die Passphrase zu erraten.",
+      );
+
+type Found = { config: Omit<SyncConfig, "mode" | "media" | "auto" | "publicOk">; token: string; header: Header | null; isPublic: boolean };
 
 function Connect() {
   const { t } = useLang();
@@ -100,6 +120,7 @@ function Connect() {
   const [mode, setMode] = useState<"plain" | "encrypted">("plain");
   const [pass, setPass] = useState("");
   const [again, setAgain] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [modules, setModules] = useState<{ gh: typeof import("./github.ts"); engine: typeof import("./engine.ts") } | null>(null);
@@ -112,6 +133,7 @@ function Connect() {
     if (!modules) return;
     setProblem("");
     setFound(null);
+    setAgreed(false);
     if (!parsed) return setProblem(t("Write the repository as owner/name, or paste its address.", "Écrivez le dépôt sous la forme propriétaire/nom, ou collez son adresse.", "Geben Sie das Repository als Besitzer/Name an oder fügen Sie seine Adresse ein."));
     setBusy(true);
     try {
@@ -119,7 +141,7 @@ function Connect() {
       const c = await modules.gh.checkGitHub(target);
       if (!c.ok) return setProblem(checkProblem(t, c));
       const header = await modules.engine.probe(modules.gh.github(target));
-      setFound({ config: { owner: parsed.owner, repo: parsed.repo, branch: target.branch, folder: target.folder }, token: target.token, header });
+      setFound({ config: { owner: parsed.owner, repo: parsed.repo, branch: target.branch, folder: target.folder }, token: target.token, header, isPublic: !c.private });
       if (header) setMode(header.mode);
     } catch (e) {
       setProblem(t(`The repository could not be read: ${(e as Error).message}`, `Le dépôt n'a pas pu être lu : ${(e as Error).message}`, `Das Repository konnte nicht gelesen werden: ${(e as Error).message}`));
@@ -129,7 +151,7 @@ function Connect() {
   };
 
   const connect = async () => {
-    if (!found || !modules) return;
+    if (!found || !modules || (found.isPublic && !agreed)) return;
     setProblem("");
     const encrypted = (found.header?.mode ?? mode) === "encrypted";
     if (encrypted && !found.header && pass !== again) return setProblem(t("The two passphrases differ.", "Les deux phrases de passe diffèrent.", "Die beiden Passphrasen unterscheiden sich."));
@@ -142,7 +164,7 @@ function Connect() {
       await setSecret(TOKEN_SECRET, found.token);
       if (encrypted) await setSecret(PASSPHRASE_SECRET, pass);
       else await deleteSecret(PASSPHRASE_SECRET);
-      await saveConfig({ ...found.config, mode: found.header?.mode ?? mode, media: true, auto: true });
+      await saveConfig({ ...found.config, mode: found.header?.mode ?? mode, media: true, auto: true, ...(found.isPublic ? { publicOk: true } : {}) });
       await syncNow();
     } finally {
       setBusy(false);
@@ -205,7 +227,7 @@ function Connect() {
               <Segmented
                 label={t("How to store", "Comment stocker", "Speicherart")}
                 value={mode}
-                onChange={setMode}
+                onChange={(m) => (setMode(m), setAgreed(false))}
                 options={[
                   { id: "plain", label: modeLabel(t, "plain") },
                   { id: "encrypted", label: modeLabel(t, "encrypted") },
@@ -234,8 +256,20 @@ function Connect() {
               )}
             </>
           ) : null}
+          {found.isPublic ? (
+            <>
+              <Notice kind="error">
+                {t("This repository is public.", "Ce dépôt est public.", "Dieses Repository ist öffentlich.")} {publicMeans(t, found.header?.mode ?? mode)}{" "}
+                {t("A private repository is free on GitHub.", "Un dépôt privé est gratuit sur GitHub.", "Ein privates Repository ist auf GitHub kostenlos.")}
+              </Notice>
+              <label className="check">
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.currentTarget.checked)} />
+                {t("I understand, and want to use this public repository", "Je comprends, et je veux utiliser ce dépôt public", "Ich verstehe das und möchte dieses öffentliche Repository verwenden")}
+              </label>
+            </>
+          ) : null}
           <div className="row">
-            <button type="submit" className="primary" disabled={busy}>
+            <button type="submit" className="primary" disabled={busy || (found.isPublic && !agreed)}>
               {busy ? t("Connecting…", "Connexion…", "Verbinden…") : t("Connect and sync", "Connecter et synchroniser", "Verbinden und synchronisieren")}
             </button>
             <button type="button" className="link" onClick={() => setFound(null)}>
@@ -288,7 +322,21 @@ function Connected({ s, config }: { s: SyncStatus; config: SyncConfig }) {
         {state}
         {waiting ? ` ${waiting}.` : ""}
       </p>
-      {s.error && !s.running ? <Notice kind="error">{errorText(t, s.error)}</Notice> : null}
+      {s.error && !s.running ? (
+        <Notice kind="error">
+          {errorText(t, s.error)} {s.error.kind === "public" ? publicMeans(t, s.mode ?? config.mode) : null}
+        </Notice>
+      ) : null}
+      {s.error?.kind === "public" && !s.running ? (
+        <div className="row">
+          <a className="button secondary" href={`https://github.com/${config.owner}/${config.repo}/settings`} target="_blank" rel="noopener noreferrer">
+            {t("Make it private on GitHub", "Le rendre privé sur GitHub", "Auf GitHub privat machen")}
+          </a>
+          <button type="button" className="secondary" onClick={() => void saveConfig({ ...config, publicOk: true }).then(() => syncNow())}>
+            {t("Go on with this public repository", "Continuer avec ce dépôt public", "Mit diesem öffentlichen Repository fortfahren")}
+          </button>
+        </div>
+      ) : null}
       {s.skipped?.length ? (
         <Notice>
           {t(

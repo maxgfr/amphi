@@ -3,7 +3,9 @@
 //
 // Automatic sync, when on: at start, ~30 s after the last change, when the
 // page is hidden (the user leaves), when the network comes back, and after a
-// rate limit's wait. One sync at a time across tabs (Web Locks).
+// rate limit's wait. One sync at a time across tabs (Web Locks). The settings
+// are read again at each sync, and other tabs told when they change: what was
+// turned off or disconnected in one tab stops in all of them.
 
 import { useSyncExternalStore } from "react";
 import { getMeta, onChange, purgeTrash, setMeta } from "../data/db.ts";
@@ -84,10 +86,27 @@ export function loadSync(): Promise<void> {
   return loading;
 }
 
+const EMPTY: Required<{ [K in keyof Last]: undefined }> = { at: undefined, mode: undefined, skipped: undefined, error: undefined };
+
+// Settings changed in another tab.
+const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("amphi-sync");
+channel?.addEventListener("message", () => {
+  if (!status.loaded) return;
+  void (async () => {
+    const config = (await getMeta<SyncConfig>(CONFIG_KEY)) ?? null;
+    const last = (await getMeta<Last>(LAST_KEY)) ?? {};
+    set({ config, ...EMPTY, ...last });
+    if (!config?.auto) cancelTimers();
+    await refreshPending();
+  })().catch(() => {});
+});
+
 export async function saveConfig(config: SyncConfig | null): Promise<void> {
   await setMeta(CONFIG_KEY, config);
   if (!config) await setMeta(LAST_KEY, {});
-  set({ config, ...(config ? {} : { at: undefined, mode: undefined, skipped: undefined, error: undefined }) });
+  channel?.postMessage("config");
+  if (!config?.auto) cancelTimers();
+  set({ config, ...(config ? {} : EMPTY) });
   await refreshPending();
 }
 
@@ -98,7 +117,10 @@ let changeTimer: ReturnType<typeof setTimeout> | null = null;
 
 function later(ms: number) {
   if (changeTimer) clearTimeout(changeTimer);
-  changeTimer = setTimeout(() => void syncNow(), ms);
+  changeTimer = setTimeout(() => void autoSync(), ms);
+}
+function cancelTimers() {
+  for (const timer of [changeTimer, retryTimer]) if (timer) clearTimeout(timer);
 }
 
 async function withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -106,12 +128,15 @@ async function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return locks ? locks.request("amphi-sync", fn) : fn();
 }
 
-async function runOnce(): Promise<SyncResult | null> {
-  const c = status.config;
-  if (!c) return null;
+async function runOnce(auto: boolean): Promise<SyncResult | null> {
+  if (!status.config) return null;
   set({ running: true });
   try {
     const result = await withLock(async () => {
+      // As stored, not as this tab knows them: another tab may have turned sync off or disconnected.
+      const c = (await getMeta<SyncConfig>(CONFIG_KEY)) ?? null;
+      if (JSON.stringify(c) !== JSON.stringify(status.config)) set({ config: c });
+      if (!c || (auto && !c.auto)) return null;
       let token: string | null;
       let passphrase: string | null;
       try {
@@ -138,6 +163,7 @@ async function runOnce(): Promise<SyncResult | null> {
         applying = false;
       }
     });
+    if (!result) return null;
     const last: Last = { at: Date.now(), mode: result.mode, skipped: result.skipped };
     await setMeta(LAST_KEY, last);
     set({ ...last, error: undefined });
@@ -154,7 +180,7 @@ async function runOnce(): Promise<SyncResult | null> {
     set({ error });
     if (status.config?.auto && (error.kind === "rate-limited" || error.kind === "network")) {
       if (retryTimer) clearTimeout(retryTimer);
-      retryTimer = setTimeout(() => void syncNow(), Math.min(Math.max(error.retryAfterMs ?? 60_000, 5_000), 3_600_000));
+      retryTimer = setTimeout(() => void autoSync(), Math.min(Math.max(error.retryAfterMs ?? 60_000, 5_000), 3_600_000));
     }
     return null;
   } finally {
@@ -163,15 +189,18 @@ async function runOnce(): Promise<SyncResult | null> {
   }
 }
 
-/** Syncs now; while a sync runs, waits for it and runs once more. */
-export function syncNow(): Promise<SyncResult | null> {
-  const p = (running ?? Promise.resolve(null)).catch(() => null).then(runOnce);
+function run(auto: boolean): Promise<SyncResult | null> {
+  const p = (running ?? Promise.resolve(null)).catch(() => null).then(() => runOnce(auto));
   running = p;
   void p.finally(() => {
     if (running === p) running = null;
   });
   return p;
 }
+/** Syncs now, as asked by the student; while a sync runs, waits for it and runs once more. */
+export const syncNow = () => run(false);
+/** The same when amphi starts it by itself: only while automatic sync is on. */
+const autoSync = () => run(true);
 
 let started = false;
 /** Called once by the shell. */
@@ -180,7 +209,7 @@ export function startAutoSync(): void {
   started = true;
   const auto = () => Boolean(status.config?.auto);
   void loadSync().then(() => {
-    if (auto()) void syncNow();
+    if (auto()) void autoSync();
     // Without sync the trash is emptied of what is old at start; with it, after each round.
     else if (!status.config) void purgeTrash().catch(() => {});
   });
@@ -190,9 +219,9 @@ export function startAutoSync(): void {
     if (auto()) later(DEBOUNCE_MS);
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && auto() && status.pending > 0) void syncNow();
+    if (document.visibilityState === "hidden" && auto() && status.pending > 0) void autoSync();
   });
   window.addEventListener("online", () => {
-    if (auto()) void syncNow();
+    if (auto()) void autoSync();
   });
 }

@@ -96,6 +96,8 @@ interface Backend {
   delete(store: string, key: string): Promise<void>;
   keys(store: string): Promise<string[]>;
   clear(): Promise<void>;
+  /** Everything replaced by these records, all of it or (when it fails) nothing. */
+  replace(meta: [string, Uint8Array][], secrets: [string, Uint8Array][]): Promise<void>;
 }
 
 function memoryBackend(): Backend {
@@ -109,6 +111,10 @@ function memoryBackend(): Backend {
     delete: async (s, k) => void of(s).delete(k),
     keys: async (s) => [...of(s).keys()],
     clear: async () => Object.values(stores).forEach((m) => m.clear()),
+    replace: async (meta, secrets) => {
+      stores[META] = new Map(meta);
+      stores[SECRETS] = new Map(secrets);
+    },
   };
 }
 
@@ -131,7 +137,14 @@ async function indexedDbBackend(dbName: string): Promise<Backend | null> {
     try {
       return await new Promise<T>((resolve, reject) => {
         const tx = d.transaction(stores, mode);
-        const request = body(tx);
+        let request: IDBRequest | undefined;
+        try {
+          request = body(tx);
+        } catch (e) {
+          // Without this, what was asked before the failure would be committed.
+          tx.abort();
+          throw e;
+        }
         tx.oncomplete = () => resolve(request?.result as T);
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
@@ -173,12 +186,27 @@ async function indexedDbBackend(dbName: string): Promise<Backend | null> {
         tx.objectStore(SECRETS).clear();
         return undefined;
       })),
+    replace: async (meta, secrets) =>
+      void (await run([META, SECRETS], "readwrite", (tx) => {
+        for (const [name, records] of [[META, meta], [SECRETS, secrets]] as const) {
+          const objects = tx.objectStore(name);
+          objects.clear();
+          for (const [k, v] of records) objects.put(v, k);
+        }
+        return undefined;
+      })),
   };
 }
 
 export interface AmphiVault extends KeyVault {
   /** Create a vault that opens on this device without a passphrase. */
   createOnDevice(): Promise<void>;
+  /**
+   * Write the open vault again with a new id and a new key, behind `passphrase`
+   * or (null) opening on this device, every secret kept. One transaction: a
+   * failure leaves the vault as it was.
+   */
+  recreate(passphrase: string | null): Promise<void>;
   /** Whether the vault is protected by a passphrase (false before `load` or without a vault). */
   hasPassphrase(): boolean;
 }
@@ -320,6 +348,18 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     if (state !== "unlocked" || !vaultKey || !header) throw new KeyVaultError("locked", "The vault is locked");
     return { key: vaultKey, id: header.id, at: generation };
   }
+  async function seal(key: Uint8Array, id: Uint8Array, name: string, plain: Uint8Array): Promise<Uint8Array> {
+    return join(Uint8Array.of(V), (await pqbox()).encrypt(key, plain, { aad: ctx(LABELS.vaultSecret, id, name) }));
+  }
+  async function unseal(key: Uint8Array, id: Uint8Array, name: string, record: unknown): Promise<Uint8Array> {
+    const ct = body(record, `secret ${name}`);
+    const pq = await pqbox();
+    try {
+      return pq.decrypt(key, ct, { aad: ctx(LABELS.vaultSecret, id, name) });
+    } catch {
+      throw new KeyVaultError("tampered", "Authentication failed");
+    }
+  }
   function stillUnlocked(at: number) {
     if (at !== generation) throw new KeyVaultError("locked", "The vault was locked");
   }
@@ -352,6 +392,28 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     opened(raw);
   }
 
+  async function recreate(passphrase: string | null) {
+    if (passphrase !== null) normalizePassphrase(passphrase);
+    const { key, id: oldId, at } = await unlocked();
+    const pq = await pqbox();
+    const id = pq.generateKey().slice(0, ID_BYTES);
+    const raw = pq.generateKey();
+    const secrets: [string, Uint8Array][] = [];
+    for (const name of await store().keys(SECRETS)) {
+      const plain = await unseal(key, oldId, name, await store().get(SECRETS, name));
+      secrets.push([name, await seal(raw, id, name, plain)]);
+      plain.fill(0);
+    }
+    const next = passphrase === null ? { id, salt: null, wrap: null } : await protectedHeader(id, raw, passphrase);
+    stillUnlocked(at);
+    const meta: [string, Uint8Array][] = [[HEADER_ID, encodeHeader(next)]];
+    if (passphrase === null && store().persistent) meta.push([DEVICE_ID, join(Uint8Array.of(V), raw)]);
+    await storage(() => store().replace(meta, secrets));
+    wipe();
+    header = next;
+    opened(raw);
+  }
+
   return {
     getState: () => state,
     get isLocked() {
@@ -369,6 +431,7 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     },
     load,
     hasPassphrase: () => !!header?.salt,
+    recreate,
     createOnDevice: () => make(async (id) => ({ id, salt: null, wrap: null }), true),
     async create(passphrase, options) {
       normalizePassphrase(passphrase);
@@ -418,14 +481,7 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
       const { key, id, at } = await unlocked();
       const record = await store().get(SECRETS, name);
       if (record === undefined) return null;
-      const ct = body(record, `secret ${name}`);
-      const pq = await pqbox();
-      let plain: Uint8Array;
-      try {
-        plain = pq.decrypt(key, ct, { aad: ctx(LABELS.vaultSecret, id, name) });
-      } catch {
-        throw new KeyVaultError("tampered", "Authentication failed");
-      }
+      const plain = await unseal(key, id, name, record);
       stillUnlocked(at);
       touch();
       const secret = new TextDecoder().decode(plain);
@@ -436,9 +492,8 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
       checkName(name);
       if (typeof secret !== "string") throw new KeyVaultError("invalid-input", "A secret is a string");
       const { key, id, at } = await unlocked();
-      const pq = await pqbox();
       const bytes = utf8.encode(secret);
-      const record = join(Uint8Array.of(V), pq.encrypt(key, bytes, { aad: ctx(LABELS.vaultSecret, id, name) }));
+      const record = await seal(key, id, name, bytes);
       bytes.fill(0);
       stillUnlocked(at);
       await storage(() => store().put(SECRETS, name, record));

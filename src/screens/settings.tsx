@@ -246,6 +246,10 @@ function KeySettings() {
   const [pass, setPass] = useState("");
   const [again, setAgain] = useState("");
   const [status, setStatus] = useState("");
+  const notSwitched = (err: unknown) =>
+    err instanceof StorageFullError
+      ? storageFull(t)
+      : t("Nothing was changed, your keys are still here: ", "Rien n'a changé, vos clés sont toujours là : ", "Es wurde nichts geändert, Ihre Schlüssel sind noch da: ") + String((err as Error)?.message ?? err);
   return (
     <div className="stack">
       <p className="lead">
@@ -270,8 +274,7 @@ function KeySettings() {
             try {
               await protectWithPassphrase(pass);
             } catch (err) {
-              if (err instanceof StorageFullError) return setStatus(storageFull(t));
-              throw err;
+              return setStatus(notSwitched(err));
             }
             location.reload();
           }}
@@ -297,8 +300,7 @@ function KeySettings() {
               try {
                 await removePassphrase();
               } catch (err) {
-                if (err instanceof StorageFullError) return setStatus(storageFull(t));
-                throw err;
+                return setStatus(notSwitched(err));
               }
               location.reload();
             }}

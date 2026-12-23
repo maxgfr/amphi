@@ -4,7 +4,7 @@
 // one that cannot be read, is never touched.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { KeyVaultError } from "llm-connect";
 import { createVault } from "./vault.ts";
 
@@ -110,6 +110,39 @@ describe("passphrase mode", () => {
     let code = "";
     await v.set("anthropic", "sk-ant-new").catch((e) => (code = (e as KeyVaultError).code));
     expect(code).toBe("locked");
+  });
+
+  test("a switch that fails half-way keeps every key", async () => {
+    const { getSecret, removePassphrase, setSecret, vault, vaultMode } = await import("./secrets.ts");
+    await vault.reset();
+    await vault.createOnDevice();
+    await setSecret("anthropic", "sk-ant-kept");
+    await setSecret("github-token", "github_pat_kept");
+    local.set("amphi-vault-mode", "device");
+    const put = IDBObjectStore.prototype.put;
+    let written = 0;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: Parameters<typeof put>) {
+      if (this.name === "secrets" && ++written === 2) throw new DOMException("full", "QuotaExceededError");
+      return put.apply(this, a);
+    };
+    let failed: boolean;
+    try {
+      failed = await removePassphrase().then(
+        () => false,
+        () => true,
+      );
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
+    expect(failed).toBe(true);
+    expect(vaultMode()).toBe("device");
+    expect(await getSecret("anthropic")).toBe("sk-ant-kept");
+    expect(await getSecret("github-token")).toBe("github_pat_kept");
+    // And on the next visit.
+    const next = createVault({ dbName: "amphi-vault", kdfCosts: CHEAP });
+    await next.load();
+    expect(await next.get("anthropic")).toBe("sk-ant-kept");
+    expect(await next.get("github-token")).toBe("github_pat_kept");
   });
 
   test("the app's vault: saving a key works, and a vault on the device never locks itself", async () => {

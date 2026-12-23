@@ -167,6 +167,28 @@ describe("vault behind a passphrase", () => {
     expect(await code(v.unlock("another long passphrase"))).toBe("wrong-passphrase");
   });
 
+  test("written again behind a passphrase, then on the device: every secret follows, the old key opens nothing", async () => {
+    const v = make();
+    await v.load();
+    await v.createOnDevice();
+    await v.set("a", "one");
+    await v.set("b", "two");
+    const old = await raw("secrets");
+    await v.recreate(PASS);
+    expect(await v.get("a")).toBe("one");
+    expect(await v.isRememberedOnDevice()).toBe(false);
+    expect((await raw("secrets")).get("a")).not.toEqual(old.get("a"));
+    const locked = make();
+    expect(await locked.load()).toBe("locked");
+    expect(await code(locked.recreate(null))).toBe("locked");
+    await locked.unlock(PASS);
+    await locked.recreate(null);
+    expect(locked.hasPassphrase()).toBe(false);
+    const next = make();
+    expect(await next.load()).toBe("unlocked");
+    expect([await next.get("a"), await next.get("b")]).toEqual(["one", "two"]);
+  });
+
   test("a header of another version is not opened", async () => {
     const v = make();
     await v.load();

@@ -9,9 +9,9 @@
 // - "passphrase": the vault key is stored only encrypted under a key derived
 //   from the user's passphrase (Argon2id), the vault locks itself after 15
 //   idle minutes, and a script loaded later cannot read keys while it is locked.
-// Switching rewrites the vault: the secrets are read, the vault is reset and
-// created again under the new protection with a new key, then the secrets are
-// written back.
+// Switching rewrites the vault under the new protection, with a new key, in one
+// transaction (`recreate` in src/vault.ts): a switch that fails keeps every
+// secret where it was.
 //
 // The mode only says how to create a vault when there is none. Passphrase mode
 // without any vault (a switch cut short, storage cleared or not kept) has
@@ -48,24 +48,14 @@ export function loadVault(): Promise<void> {
   return ready;
 }
 
-async function readAll(): Promise<[string, string][]> {
-  const out: [string, string][] = [];
-  for (const name of await vault.list()) {
-    const v = await vault.get(name);
-    if (v !== null) out.push([name, v]);
-  }
-  return out;
-}
-
 // The mode is written first: if the storage is full, nothing is touched rather
 // than leaving a vault the next visit would open the wrong way.
-async function rewrite(secrets: [string, string][], create: () => Promise<void>, mode: VaultMode) {
+async function rewrite(passphrase: string | null) {
+  const mode: VaultMode = passphrase === null ? "device" : "passphrase";
   const before = vaultMode();
   if (!writeLocal(MODE_KEY, mode)) throw new StorageFullError();
   try {
-    await vault.reset();
-    await create();
-    for (const [name, v] of secrets) await vault.set(name, v);
+    await vault.recreate(passphrase);
   } catch (e) {
     writeLocal(MODE_KEY, before);
     throw e;
@@ -75,14 +65,13 @@ async function rewrite(secrets: [string, string][], create: () => Promise<void>,
 /** Protect every secret with a passphrase from now on. The page reloads to apply the auto-lock. */
 export async function protectWithPassphrase(passphrase: string): Promise<void> {
   await loadVault();
-  const secrets = await readAll();
-  await rewrite(secrets, () => vault.create(passphrase, { rememberOnDevice: false }), "passphrase");
+  await rewrite(passphrase);
 }
 
 /** Back to opening on this device without a prompt (needs the vault unlocked). */
 export async function removePassphrase(): Promise<void> {
-  const secrets = await readAll();
-  await rewrite(secrets, () => vault.createOnDevice(), "device");
+  await loadVault();
+  await rewrite(null);
 }
 
 /** Forgotten passphrase: every secret is deleted and the vault starts again in device mode. */

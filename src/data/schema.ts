@@ -200,6 +200,9 @@ export interface Tables {
 export type Table = keyof Tables;
 export const TABLES: readonly Table[] = ["courses", "lessons", "sources", "chats", "artifacts", "concepts", "events"];
 
+/** A deleted record: its id and times, and nothing of what it held. */
+export const tombstone = (r: Base): Base => ({ id: r.id, createdAt: r.createdAt, updatedAt: r.updatedAt, deletedAt: r.deletedAt });
+
 /** Blob ids a record points to (a source's file, an artifact's media…): any string that is a sha-256. */
 export function blobRefs(r: unknown, out = new Set<string>()): Set<string> {
   if (typeof r === "string") {

@@ -8,7 +8,7 @@
 // turned off or disconnected in one tab stops in all of them.
 
 import { useSyncExternalStore } from "react";
-import { getMeta, onChange, purgeTrash, setMeta } from "../data/db.ts";
+import { getMeta, onChange, purgeTrash, setMeta, stripDeleted } from "../data/db.ts";
 import { getSecret } from "../secrets.ts";
 import type { Mode, SyncResult } from "./engine.ts";
 import type { SyncErrorKind } from "./github.ts";
@@ -211,7 +211,8 @@ export function startAutoSync(): void {
   void loadSync().then(() => {
     if (auto()) void autoSync();
     // Without sync the trash is emptied of what is old at start; with it, after each round.
-    else if (!status.config) void purgeTrash().catch(() => {});
+    if (!status.config) void purgeTrash().catch(() => {});
+    else void stripDeleted().catch(() => {});
   });
   onChange(() => {
     if (applying) return;

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { forceCloseDatabase, IDBFactory } from "fake-indexeddb";
 import { openDB, unwrap } from "idb";
-import { db, emptyTrash, fresh, get, list, listAll, listBlobIds, listTrash, purgeTrash, put, putBlob, remove, removeCourse, resetDbForTests, restore, trash, update } from "./db.ts";
+import { db, emptyTrash, fresh, get, list, listAll, listBlobIds, listTrash, purgeTrash, put, putBlob, putRaw, remove, removeCourse, resetDbForTests, restore, trash, update } from "./db.ts";
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -130,4 +130,16 @@ test("what is deleted for good leaves neither its text nor its file; a file stil
   await emptyTrash();
   expect((await listBlobIds()).sort()).toEqual([shared, justMade].sort());
   expect(JSON.stringify((await listAll("sources")).filter((s) => s.deletedAt))).not.toContain("gone");
+});
+
+test("what an earlier version deleted, its text left in the record, is reduced too, and stays deleted", async () => {
+  const at = Date.now() - 90 * DAY;
+  const old = { id: "s1", createdAt: at, updatedAt: at + 5, deletedAt: at + 5, courseId: "c", kind: "text" as const, title: "Diary", text: "a private thought", status: "ready" as const };
+  await putRaw("sources", old);
+  const { s } = await lawCourse();
+  await purgeTrash();
+  const all = await listAll("sources");
+  // The same times: there is nothing more to sync.
+  expect(all.find((r) => r.id === "s1")).toEqual({ id: "s1", createdAt: at, updatedAt: at + 5, deletedAt: at + 5 } as never);
+  expect(all.find((r) => r.id === s.id)).toEqual(s);
 });

@@ -25,7 +25,7 @@
 
 import { z } from "zod";
 import type { Base, Table } from "../data/schema.ts";
-import { TABLES } from "../data/schema.ts";
+import { TABLES, tombstone } from "../data/schema.ts";
 
 export { blobRefs } from "../data/schema.ts";
 
@@ -240,8 +240,6 @@ function artifactText(a: Rec): string | null {
 }
 
 // ---- model → files
-
-const tombstone = (r: Base): Base => ({ id: r.id, createdAt: r.createdAt, updatedAt: r.updatedAt, deletedAt: r.deletedAt });
 
 /** Every record as files (text), blobs aside. */
 export function encodeRecords(records: RecordsByTable): Map<string, string> {

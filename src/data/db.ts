@@ -4,7 +4,7 @@
 
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import type { Base, BlobRecord, Id, Table, Tables } from "./schema.ts";
-import { blobRefs, TABLES, TRASH_DAYS } from "./schema.ts";
+import { blobRefs, TABLES, tombstone, TRASH_DAYS } from "./schema.ts";
 
 const NAME = "amphi";
 const VERSION = 1;
@@ -151,7 +151,7 @@ export async function putRaw<T extends Table>(table: T, record: Tables[T]): Prom
 
 /** Delete as a tombstone, so the deletion syncs; what the record held is gone. */
 export async function remove(table: Table, id: Id): Promise<void> {
-  await change(table, id, (cur) => (cur.deletedAt ? undefined : (stamped({ id: cur.id, createdAt: cur.createdAt, updatedAt: cur.updatedAt, deletedAt: Date.now() }) as never)));
+  await change(table, id, (cur) => (cur.deletedAt ? undefined : (stamped(tombstone({ ...cur, deletedAt: Date.now() })) as never)));
 }
 
 /** Delete a course or a topic and everything in it, the trash included. */
@@ -257,7 +257,21 @@ export async function purgeTrash(now = Date.now()): Promise<void> {
       if (r.trashedWith && !(await peek("courses", r.trashedWith)) && !(await peek("lessons", r.trashedWith))) await remove(table, r.id);
     }
   }
+  await stripDeleted();
   await freeBlobs(now);
+}
+
+/**
+ * Reduce the records earlier versions deleted with their text left in them. Their times stay: nothing
+ * more to sync, as the text never left the device with a deletion.
+ */
+export async function stripDeleted(): Promise<void> {
+  const tx = (await db()).transaction([...TABLES], "readwrite");
+  for (const table of TABLES) {
+    const store = tx.objectStore(table);
+    for (const r of await store.getAll()) if (r.deletedAt && Object.keys(r).length > 4) await store.put(tombstone(r) as never);
+  }
+  await tx.done;
 }
 
 export async function emptyTrash(): Promise<void> {

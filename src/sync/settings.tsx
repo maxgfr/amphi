@@ -464,6 +464,9 @@ function ZipBackup() {
             try {
               const [{ exportZip }, { dbStore }] = await Promise.all([import("./local.ts"), import("./store.ts")]);
               saveFile(await exportZip(dbStore), `amphi-${new Date().toISOString().slice(0, 10)}.zip`);
+              setMsg(null);
+            } catch (e) {
+              setMsg({ kind: "error", text: `${t("No backup was made: ", "Aucune sauvegarde n'a été faite : ", "Es wurde keine Sicherung erstellt: ")}${e instanceof Error ? e.message : String(e)}` });
             } finally {
               setBusy(false);
             }

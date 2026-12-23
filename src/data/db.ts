@@ -267,7 +267,8 @@ export async function emptyTrash(): Promise<void> {
 
 /** Delete the files no record points to any more, trash included; one stored in the last day may belong to something being made. */
 async function freeBlobs(now = Date.now()): Promise<void> {
-  const tx = (await db()).transaction([...TABLES, "blobs"], "readwrite");
+  const stores: (Table | "blobs")[] = [...TABLES, "blobs"];
+  const tx = (await db()).transaction(stores, "readwrite");
   const refs = new Set<Id>();
   for (const table of TABLES) for (const r of await tx.objectStore(table).getAll()) if (!r.deletedAt) blobRefs(r, refs);
   const blobs = tx.objectStore("blobs");

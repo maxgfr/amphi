@@ -12,11 +12,12 @@ import { Unlock } from "./screens/unlock.tsx";
 import { loadVault, vault } from "./secrets.ts";
 import { readLocal, writeLocal } from "./storage.ts";
 import { list } from "./data/db.ts";
-import { useLive } from "./data/hooks.ts";
+import { useLive, useStorageRefused } from "./data/hooks.ts";
 import { SyncBadge } from "./sync/badge.tsx";
 import { CitationSheet } from "./ui/citation-sheet.tsx";
 import { courseHue, useOpenCourseId } from "./ui/hue.ts";
 import { Icon, type IconName } from "./ui/icons.tsx";
+import { Notice } from "./ui/kit.tsx";
 import { dismiss, hold, resume, useToasts } from "./ui/toast.ts";
 
 // Screens that pull in the AI SDK, recorders or exporters load when opened.
@@ -155,6 +156,7 @@ export function App() {
         </div>
       </header>
       <main id="main" tabIndex={-1}>
+        <StorageNotice />
         {locked && !over ? (
           <Unlock />
         ) : (
@@ -166,6 +168,28 @@ export function App() {
       <CitationSheet />
       {locked && over ? <UnlockSheet /> : null}
       <ToastRegion />
+    </div>
+  );
+}
+
+/** Screens cannot show what the browser does not let them read: this says why they stay empty. */
+function StorageNotice() {
+  const { t } = useLang();
+  if (!useStorageRefused()) return null;
+  return (
+    <div className="page">
+      <Notice kind="error">
+        {t(
+          "amphi cannot read or write in this browser's storage, where your courses are kept. Allow this site to store data (a private window or a browser setting may block it), free some space, or close the other amphi tabs, then reload. amphi deleted nothing.",
+          "amphi ne peut ni lire ni écrire dans le stockage de ce navigateur, où sont gardés vos cours. Autorisez ce site à enregistrer des données (une fenêtre privée ou un réglage du navigateur peut le bloquer), libérez de l'espace ou fermez les autres onglets d'amphi, puis rechargez. amphi n'a rien supprimé.",
+          "amphi kann den Speicher dieses Browsers, in dem Ihre Kurse liegen, weder lesen noch beschreiben. Erlauben Sie dieser Website, Daten zu speichern (ein privates Fenster oder eine Browser-Einstellung kann es blockieren), geben Sie Speicherplatz frei oder schließen Sie die anderen amphi-Tabs, und laden Sie dann neu. amphi hat nichts gelöscht.",
+        )}
+      </Notice>
+      <div className="row">
+        <button type="button" className="primary" onClick={() => location.reload()}>
+          {t("Reload", "Recharger", "Neu laden")}
+        </button>
+      </div>
     </div>
   );
 }

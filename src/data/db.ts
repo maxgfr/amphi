@@ -23,13 +23,37 @@ interface AmphiDB extends DBSchema {
 
 let opened: Promise<IDBPDatabase<AmphiDB>> | null = null;
 
+// Whether the browser refuses what is kept here (storage blocked, a damaged or
+// newer database): without it, a screen that reads waits for ever.
+let refused = false;
+const watchers = new Set<() => void>();
+
+export const storageRefused = () => refused;
+
+export function onStorageRefused(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+}
+
+function setRefused(v: boolean) {
+  if (refused === v) return;
+  refused = v;
+  for (const fn of watchers) fn();
+}
+
+/** A read that failed: said on every screen when the storage is what failed. */
+export function readFailed(e: unknown) {
+  if (typeof DOMException !== "undefined" && e instanceof DOMException) setRefused(true);
+}
+
 export function db(): Promise<IDBPDatabase<AmphiDB>> {
   if (opened) return opened;
   // A connection that failed to open or that is gone is forgotten: the next read or write opens another.
   const forget = () => {
     if (opened === p) opened = null;
   };
-  const p: Promise<IDBPDatabase<AmphiDB>> = openDB<AmphiDB>(NAME, VERSION, {
+  // Some browsers throw at once rather than fail the opening.
+  const open = async () => openDB<AmphiDB>(NAME, VERSION, {
     upgrade(d) {
       d.createObjectStore("courses", { keyPath: "id" });
       d.createObjectStore("lessons", { keyPath: "id" }).createIndex("courseId", "courseId");
@@ -51,7 +75,14 @@ export function db(): Promise<IDBPDatabase<AmphiDB>> {
     // The browser closed it: iOS does so to a page left in the background.
     terminated: forget,
   });
-  p.catch(forget);
+  const p: Promise<IDBPDatabase<AmphiDB>> = open();
+  p.then(
+    () => setRefused(false),
+    () => {
+      forget();
+      setRefused(true);
+    },
+  );
   opened = p;
   return p;
 }

@@ -15,6 +15,22 @@ test("the app opens clean, in three languages", async ({ page }) => {
   await w.assertClean();
 });
 
+test("a browser that refuses its storage is said so, not left on an empty screen", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("allowed")) return;
+    IDBFactory.prototype.open = () => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    };
+  });
+  await page.goto(siteURL);
+  await expect(page.getByRole("alert")).toContainText("amphi cannot read or write in this browser's storage");
+  // Once allowed again, everything is back.
+  await page.evaluate(() => sessionStorage.setItem("allowed", "1"));
+  await page.getByRole("main").getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByRole("link", { name: "Create a course" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a report cites its sources, and a chat answer is summarised into a note", async ({ page }) => {
   const w = await watch(page);
   const calls = await mockAi(page, (c) => {

@@ -120,7 +120,7 @@ function View({ artifact, onChange }: ViewProps<MindmapData>) {
 
   const save = (next: MindNode) => {
     setRoot(next);
-    onChange({ ...artifact.data, root: next });
+    void onChange({ ...artifact.data, root: next });
   };
   const select = (id: string | undefined, focus = true) => {
     if (!id) return;

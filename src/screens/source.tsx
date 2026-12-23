@@ -8,7 +8,7 @@ import { useBlobUrl, useLive } from "../data/hooks.ts";
 import type { Source } from "../data/schema.ts";
 import { clock, conflictTitle, useLang } from "../i18n.ts";
 import { href } from "../router.ts";
-import { useEdit } from "../ui/edit.ts";
+import { notSaved, useEdit } from "../ui/edit.ts";
 import { courseHue, useOpenCourse } from "../ui/hue.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Back, Empty, Notice } from "../ui/kit.tsx";
@@ -111,23 +111,30 @@ function NoteView({ source }: { source: Source }) {
   const { t } = useLang();
   const edit = useEdit(source.id, source.text ?? "");
   const { text, before } = edit;
+  const [failed, setFailed] = useState("");
   if (text !== undefined)
     return (
       <div className="stack">
         <textarea rows={20} value={text} onChange={(e) => edit.change(e.currentTarget.value)} aria-label={t("Text", "Texte", "Text")} />
+        {failed ? <Notice kind="error">{failed}</Notice> : null}
         <div className="row end">
-          <button type="button" className="secondary" onClick={edit.end}>
+          <button type="button" className="secondary" onClick={() => (setFailed(""), edit.end())}>
             {t("Cancel", "Annuler", "Abbrechen")}
           </button>
           <button
             type="button"
             className="primary"
             onClick={async () => {
-              // Changed by a sync or in another tab while it was edited here: that text is kept too.
-              const now = await get("sources", source.id);
-              if (now?.text && now.text !== before && now.text !== text) await put("sources", { ...now, ...fresh(), title: conflictTitle(now.title) });
-              await update("sources", source.id, { text });
-              edit.end();
+              setFailed("");
+              try {
+                // Changed by a sync or in another tab while it was edited here: that text is kept too.
+                const now = await get("sources", source.id);
+                if (now?.text && now.text !== before && now.text !== text) await put("sources", { ...now, ...fresh(), title: conflictTitle(now.title) });
+                await update("sources", source.id, { text });
+                edit.end();
+              } catch (e) {
+                setFailed(notSaved(e));
+              }
             }}
           >
             {t("Save", "Enregistrer", "Speichern")}

@@ -4,6 +4,11 @@
 // leaving the screen and coming back finds it again, and closing the tab asks.
 
 import { useState } from "react";
+import { tr } from "../i18n.ts";
+
+/** Why a text was not saved (no room left for this site, usually), with where it still is. */
+export const notSaved = (e: unknown): string =>
+  `${tr("This could not be saved, copy it before you leave: ", "Ceci n'a pas pu être enregistré, copiez-le avant de partir : ", "Dies konnte nicht gespeichert werden, kopieren Sie es, bevor Sie gehen: ")}${e instanceof Error ? e.message : String(e)}`;
 
 interface Edit {
   text: string;

@@ -53,8 +53,8 @@ export interface ViewProps<D> {
   artifact: Artifact<D>;
   course: Course;
   sources: Source[];
-  /** Save edited data (the artifact keeps its version). */
-  onChange: (data: D) => void;
+  /** Save edited data (the artifact keeps its version). False when it could not be (the screen says why): what was typed must stay. */
+  onChange: (data: D) => Promise<boolean>;
 }
 
 export interface StudioKind<D = unknown, O extends Record<string, unknown> = Record<string, unknown>> {

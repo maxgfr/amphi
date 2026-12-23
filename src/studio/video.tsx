@@ -332,7 +332,7 @@ function View({ artifact, onChange }: ViewProps<VideoData>) {
   const save = (scenes: VideoScene[]) => {
     const clean = scenes.map(tidy);
     setDraft(clean);
-    onChange({ ...data, scenes: clean });
+    void onChange({ ...data, scenes: clean });
   };
   const current = Boolean(data.render && data.render.of === storyboardPrint(draft));
   const job = useRender(artifact.id);

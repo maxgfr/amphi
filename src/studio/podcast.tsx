@@ -185,7 +185,7 @@ function View({ artifact, onChange }: ViewProps<PodcastData>) {
   }, [data]);
   const save = (d: PodcastData) => {
     setDraft(d);
-    onChange(d);
+    void onChange(d);
   };
   const { lines, chapters } = podcastLines(draft);
   const current = isCurrent(data.audio, lines);

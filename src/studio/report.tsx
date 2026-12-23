@@ -94,9 +94,8 @@ function View({ artifact, onChange }: ViewProps<ReportData>) {
           <button
             type="button"
             className="primary"
-            onClick={() => {
-              onChange({ ...artifact.data, markdown: text });
-              edit.end();
+            onClick={async () => {
+              if (await onChange({ ...artifact.data, markdown: text })) edit.end();
             }}
           >
             {t("Save", "Enregistrer", "Speichern")}

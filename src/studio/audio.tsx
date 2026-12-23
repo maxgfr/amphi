@@ -77,9 +77,8 @@ function View({ artifact, onChange }: ViewProps<AudioData>) {
           <button
             type="button"
             className="primary"
-            onClick={() => {
-              onChange({ ...artifact.data, paragraphs: text.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean) });
-              edit.end();
+            onClick={async () => {
+              if (await onChange({ ...artifact.data, paragraphs: text.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean) })) edit.end();
             }}
           >
             {t("Save", "Enregistrer", "Speichern")}

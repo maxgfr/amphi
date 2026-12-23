@@ -163,7 +163,7 @@ function View({ artifact, onChange }: ViewProps<QuizData>) {
     const asked = ids.map((id) => byId.get(id)!);
     const { points } = tally(asked, scores);
     // Only a full attempt counts as a result.
-    if (ids.length === questions.length) onChange({ ...artifact.data, results: [...(artifact.data.results ?? []), { at: Date.now(), score: points, total: ids.length }].slice(-20) });
+    if (ids.length === questions.length) void onChange({ ...artifact.data, results: [...(artifact.data.results ?? []), { at: Date.now(), score: points, total: ids.length }].slice(-20) });
     setPhase({ name: "done", ids });
   };
 

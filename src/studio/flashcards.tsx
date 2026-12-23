@@ -246,9 +246,8 @@ function View({ artifact, onChange }: ViewProps<FlashcardsData>) {
         <CardEditor
           card={blank}
           onCancel={() => setEditing(null)}
-          onSave={(c) => {
-            save([...cards, { ...c, id: newId() }]);
-            setEditing(null);
+          onSave={async (c) => {
+            if (await save([...cards, { ...c, id: newId() }])) setEditing(null);
           }}
         />
       ) : null}
@@ -260,9 +259,8 @@ function View({ artifact, onChange }: ViewProps<FlashcardsData>) {
               <CardEditor
                 card={c}
                 onCancel={() => setEditing(null)}
-                onSave={(next) => {
-                  save(cards.map((x) => (x.id === c.id ? next : x)));
-                  setEditing(null);
+                onSave={async (next) => {
+                  if (await save(cards.map((x) => (x.id === c.id ? next : x)))) setEditing(null);
                 }}
               />
             </li>
@@ -280,7 +278,7 @@ function View({ artifact, onChange }: ViewProps<FlashcardsData>) {
                 <button type="button" className="icon-button" aria-label={t("Edit the card", "Modifier la carte", "Karte bearbeiten")} onClick={() => setEditing(c.id)}>
                   <Icon name="edit" size={18} />
                 </button>
-                <button type="button" className="icon-button" aria-label={t("Delete the card", "Supprimer la carte", "Karte löschen")} onClick={() => save(cards.filter((x) => x.id !== c.id))}>
+                <button type="button" className="icon-button" aria-label={t("Delete the card", "Supprimer la carte", "Karte löschen")} onClick={() => void save(cards.filter((x) => x.id !== c.id))}>
                   <Icon name="trash" size={18} />
                 </button>
               </div>

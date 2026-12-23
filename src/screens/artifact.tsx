@@ -10,9 +10,11 @@ import { href } from "../router.ts";
 import { hasText, MakeSheet } from "../studio/panel.tsx";
 import { studioKind } from "../studio/registry.ts";
 import { cancelJob, useJobs } from "../studio/run.ts";
+import { notSaved } from "../ui/edit.ts";
 import { courseHue, useOpenCourse } from "../ui/hue.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Back, Empty, Notice, ProgressBar, saveFile } from "../ui/kit.tsx";
+import { toast } from "../ui/toast.ts";
 import { moveToTrash } from "../ui/trash.ts";
 
 export function ArtifactScreen({ id }: { id: string }) {
@@ -45,6 +47,15 @@ export function ArtifactScreen({ id }: { id: string }) {
   const sources = artifact.sourceIds.map((sid) => all.find((s) => s.id === sid)).filter((s) => s !== undefined);
   const scope = all.filter((s) => (!artifact.lessonId || s.lessonId === artifact.lessonId) && hasText(s));
   const View = k?.View;
+  const save = async (patch: Partial<Artifact>): Promise<boolean> => {
+    try {
+      return Boolean(await update("artifacts", id, patch));
+    } catch (e) {
+      // Wherever the page is scrolled to: the editors are long.
+      toast({ text: notSaved(e), ms: 20_000 });
+      return false;
+    }
+  };
   return (
     // An export error ("render the video first") goes away with the next click, before that click's own handler runs.
     <div className="page" data-hue={courseHue(course)} onClickCapture={() => setError("")}>
@@ -67,7 +78,7 @@ export function ArtifactScreen({ id }: { id: string }) {
               key={artifact.title}
               onBlur={(e) => {
                 const v = e.currentTarget.value.trim();
-                if (v && v !== artifact.title) void update("artifacts", id, { title: v });
+                if (v && v !== artifact.title) void save({ title: v });
               }}
             />
           </h1>
@@ -145,7 +156,7 @@ export function ArtifactScreen({ id }: { id: string }) {
               </div>
             ) : null}
             {error ? <Notice kind="error">{error}</Notice> : null}
-            <View artifact={artifact as Artifact<never>} course={course} sources={sources} onChange={(d) => void update("artifacts", id, { data: d })} />
+            <View artifact={artifact as Artifact<never>} course={course} sources={sources} onChange={(d) => save({ data: d })} />
           </>
         ) : null}
       </div>

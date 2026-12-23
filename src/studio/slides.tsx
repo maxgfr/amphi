@@ -337,7 +337,7 @@ function View({ artifact, onChange }: ViewProps<SlidesData>) {
   const save = (next: Slide[]) => {
     const clean = next.map(tidy);
     setDraft(clean);
-    onChange({ ...data, slides: clean });
+    void onChange({ ...data, slides: clean });
   };
   const cite = (l: string) => openCitation(l, artifact.sourceIds);
   const tidied = useMemo(() => draft.map(tidy), [draft]);

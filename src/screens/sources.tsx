@@ -7,7 +7,7 @@ import type { Id, Source } from "../data/schema.ts";
 import { bytes, clock, count, useLang } from "../i18n.ts";
 import { href } from "../router.ts";
 import { RecoveryNotice } from "../speech/recovery.tsx";
-import { useEdit } from "../ui/edit.ts";
+import { notSaved, useEdit } from "../ui/edit.ts";
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { Empty, Field, Notice, Sheet } from "../ui/kit.tsx";
 import { moveToTrash } from "../ui/trash.ts";
@@ -124,15 +124,21 @@ function NoteSheet({ unsaved, onClose, onSave }: { unsaved: string; onClose: () 
   const [title, setTitle] = useState("");
   const edit = useEdit(unsaved, "");
   const text = edit.text ?? "";
+  const [failed, setFailed] = useState("");
   return (
     <Sheet open onClose={onClose} title={t("New note", "Nouvelle note", "Neue Notiz")} wide>
       <form
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault();
-          await onSave(title.trim() || t("Note", "Note", "Notiz"), text);
-          edit.end();
-          onClose();
+          setFailed("");
+          try {
+            await onSave(title.trim() || t("Note", "Note", "Notiz"), text);
+            edit.end();
+            onClose();
+          } catch (err) {
+            setFailed(notSaved(err));
+          }
         }}
       >
         <Field label={t("Title", "Titre", "Titel")}>
@@ -141,6 +147,7 @@ function NoteSheet({ unsaved, onClose, onSave }: { unsaved: string; onClose: () 
         <Field label={t("Text (Markdown)", "Texte (Markdown)", "Text (Markdown)")}>
           <textarea rows={14} value={text} onChange={(e) => edit.change(e.currentTarget.value)} required />
         </Field>
+        {failed ? <Notice kind="error">{failed}</Notice> : null}
         <div className="row end">
           <button type="submit" className="primary" disabled={!text.trim()}>
             {t("Add", "Ajouter", "Hinzufügen")}

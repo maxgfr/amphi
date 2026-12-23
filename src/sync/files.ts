@@ -27,6 +27,8 @@ import { z } from "zod";
 import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 
+export { blobRefs } from "../data/schema.ts";
+
 export const FORMAT = "amphi/2";
 export const HEADER = "amphi.json";
 
@@ -406,15 +408,6 @@ export function decode(files: Map<string, Uint8Array>): Decoded {
   }
   for (const t of Object.keys(records) as Table[]) records[t]?.sort(byId);
   return { records, blobs, problems };
-}
-
-/** Blob ids a record points to (a source's file, an artifact's media…): any string that is a sha-256. */
-export function blobRefs(r: unknown, out = new Set<string>()): Set<string> {
-  if (typeof r === "string") {
-    if (/^[0-9a-f]{64}$/.test(r)) out.add(r);
-  } else if (Array.isArray(r)) for (const x of r) blobRefs(x, out);
-  else if (r && typeof r === "object") for (const x of Object.values(r)) blobRefs(x, out);
-  return out;
 }
 
 /** Tombstones as files keep only their id and times: the model a round trip gives back. */

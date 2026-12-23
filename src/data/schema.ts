@@ -199,3 +199,12 @@ export interface Tables {
 }
 export type Table = keyof Tables;
 export const TABLES: readonly Table[] = ["courses", "lessons", "sources", "chats", "artifacts", "concepts", "events"];
+
+/** Blob ids a record points to (a source's file, an artifact's media…): any string that is a sha-256. */
+export function blobRefs(r: unknown, out = new Set<string>()): Set<string> {
+  if (typeof r === "string") {
+    if (/^[0-9a-f]{64}$/.test(r)) out.add(r);
+  } else if (Array.isArray(r)) for (const x of r) blobRefs(x, out);
+  else if (r && typeof r === "object") for (const x of Object.values(r)) blobRefs(x, out);
+  return out;
+}

@@ -4,7 +4,7 @@
 
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import type { Base, BlobRecord, Id, Table, Tables } from "./schema.ts";
-import { TABLES, TRASH_DAYS } from "./schema.ts";
+import { blobRefs, TABLES, TRASH_DAYS } from "./schema.ts";
 
 const NAME = "amphi";
 const VERSION = 1;
@@ -131,7 +131,7 @@ export async function put<T extends Table>(table: T, record: Tables[T]): Promise
 /** Read a record and write what `edit` makes of it in one transaction: of two changes at once, neither undoes the other. */
 async function change<T extends Table>(table: T, id: Id, edit: (cur: Tables[T]) => Tables[T] | undefined): Promise<Tables[T] | undefined> {
   const tx = (await db()).transaction(table as "courses", "readwrite");
-  const cur = (await tx.store.get(id)) as Tables[T] | undefined;
+  const cur = (await tx.store.get(id)) as unknown as Tables[T] | undefined;
   const next = cur && edit(cur);
   await Promise.all([next && tx.store.put(next as never), tx.done]);
   if (next) changed(table);
@@ -149,9 +149,9 @@ export async function putRaw<T extends Table>(table: T, record: Tables[T]): Prom
   changed(table);
 }
 
-/** Delete as a tombstone, so the deletion syncs. */
+/** Delete as a tombstone, so the deletion syncs; what the record held is gone. */
 export async function remove(table: Table, id: Id): Promise<void> {
-  await change(table, id, (cur) => (cur.deletedAt ? undefined : stamped({ ...cur, deletedAt: Date.now() })));
+  await change(table, id, (cur) => (cur.deletedAt ? undefined : (stamped({ id: cur.id, createdAt: cur.createdAt, updatedAt: cur.updatedAt, deletedAt: Date.now() }) as never)));
 }
 
 /** Delete a course or a topic and everything in it, the trash included. */
@@ -257,10 +257,28 @@ export async function purgeTrash(now = Date.now()): Promise<void> {
       if (r.trashedWith && !(await peek("courses", r.trashedWith)) && !(await peek("lessons", r.trashedWith))) await remove(table, r.id);
     }
   }
+  await freeBlobs(now);
 }
 
 export async function emptyTrash(): Promise<void> {
   for (const e of await listTrash()) await purge(e.table, e.record.id);
+  await freeBlobs();
+}
+
+/** Delete the files no record points to any more, trash included; one stored in the last day may belong to something being made. */
+async function freeBlobs(now = Date.now()): Promise<void> {
+  const tx = (await db()).transaction([...TABLES, "blobs"], "readwrite");
+  const refs = new Set<Id>();
+  for (const table of TABLES) for (const r of await tx.objectStore(table).getAll()) if (!r.deletedAt) blobRefs(r, refs);
+  const blobs = tx.objectStore("blobs");
+  let freed = false;
+  for (const id of await blobs.getAllKeys()) {
+    if (refs.has(id) || ((await blobs.get(id))?.createdAt ?? 0) > now - DAY) continue;
+    await blobs.delete(id);
+    freed = true;
+  }
+  await tx.done;
+  if (freed) changed("blobs");
 }
 
 // A content address (deduplication, `blobs/<sha256>` in sync, Cursus's file
@@ -275,7 +293,8 @@ async function sha256(data: Blob): Promise<string> {
 export async function putBlob(data: Blob, mime = data.type || "application/octet-stream"): Promise<Id> {
   const id = await sha256(data);
   const d = await db();
-  if (!(await d.getKey("blobs", id))) {
+  // An old file is written again: it may have been about to go, with nothing pointing to it (freeBlobs).
+  if (((await d.get("blobs", id))?.createdAt ?? 0) < Date.now() - DAY / 2) {
     await d.put("blobs", { id, mime, size: data.size, data, createdAt: Date.now() });
     changed("blobs");
   }

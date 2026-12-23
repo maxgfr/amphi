@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { forceCloseDatabase, IDBFactory } from "fake-indexeddb";
 import { openDB, unwrap } from "idb";
-import { db, emptyTrash, fresh, get, list, listAll, listTrash, purgeTrash, put, putBlob, remove, removeCourse, resetDbForTests, restore, trash, update } from "./db.ts";
+import { db, emptyTrash, fresh, get, list, listAll, listBlobIds, listTrash, purgeTrash, put, putBlob, remove, removeCourse, resetDbForTests, restore, trash, update } from "./db.ts";
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -111,4 +111,23 @@ test("the trash is purged after 30 days, and deleting a course takes its trash w
   expect((await listAll("lessons")).find((r) => r.id === l.id)?.deletedAt).toBeNumber();
   await emptyTrash();
   expect(await listTrash()).toEqual([]);
+});
+
+test("what is deleted for good leaves neither its text nor its file; a file still used stays", async () => {
+  const c = await put("courses", { ...fresh(), kind: "course", title: "Law" });
+  const [alone, shared, justMade] = [await putBlob(new Blob(["alone"])), await putBlob(new Blob(["shared"])), await putBlob(new Blob(["just made"]))];
+  // Stored two days ago, but the last one.
+  const d = await db();
+  for (const id of [alone, shared]) await d.put("blobs", { ...(await d.get("blobs", id))!, createdAt: Date.now() - 2 * DAY });
+  const source = (title: string, blobId: string) => put("sources", { ...fresh(), courseId: c.id, kind: "pdf", title, text: `text of ${title}`, blobId, status: "ready" });
+  const gone = await source("gone", alone);
+  const also = await source("also gone", shared);
+  await source("kept", shared);
+  await trash("sources", gone.id);
+  await trash("sources", also.id);
+  await purgeTrash();
+  expect((await listBlobIds()).sort()).toEqual([alone, shared, justMade].sort());
+  await emptyTrash();
+  expect((await listBlobIds()).sort()).toEqual([shared, justMade].sort());
+  expect(JSON.stringify((await listAll("sources")).filter((s) => s.deletedAt))).not.toContain("gone");
 });

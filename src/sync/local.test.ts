@@ -146,4 +146,67 @@ describe("folder", () => {
     expect((await writeFolder(d, f.handle)).removed).toBe(0);
     expect(f.list().get("courses/algebra-and-sets-aaaaaaaa/course.json")).toBe(newer);
   });
+
+  test("a note edited on another device since is not written over by the older text, and reading brings it here", async () => {
+    const a = new Device();
+    const b = new Device();
+    course(a, "Maths");
+    const s = a.edit<Source>("sources", { id: "dddddddd-4", createdAt: T, updatedAt: T, courseId: "aaaaaaaa-1", kind: "text", title: "Algebra", text: "x + 1", status: "ready" } as Source);
+    const f = fakeFolder();
+    await writeFolder(a, f.handle);
+    await readFolder(b, f.handle);
+    const text = "courses/maths-aaaaaaaa/sources/algebra-dddddddd/text.md";
+    b.edit<Source>("sources", { ...s, text: "x + 1, edited on B" });
+    expect(await writeFolder(b, f.handle)).toMatchObject({ newer: 0 });
+    // A never read the folder again.
+    expect(await writeFolder(a, f.handle)).toMatchObject({ written: 0, removed: 0, newer: 1 });
+    expect(f.list().get(text)).toBe("x + 1, edited on B");
+    // Renamed on B, its files moved: A does not bring the old ones back.
+    b.edit<Source>("sources", { ...s, title: "Linear algebra", text: "x + 1, edited on B" });
+    await writeFolder(b, f.handle);
+    await writeFolder(a, f.handle);
+    expect([...f.list().keys()].filter((p) => p.endsWith("/text.md"))).toEqual(["courses/maths-aaaaaaaa/sources/linear-algebra-dddddddd/text.md"]);
+    await readFolder(a, f.handle);
+    expect(a.get<Source & { text: string }>("sources", s.id)?.text).toBe("x + 1, edited on B");
+    expect(await writeFolder(a, f.handle)).toMatchObject({ written: 0, newer: 0 });
+  });
+
+  test("what another device added to a shared file, or deleted, stays when this one writes", async () => {
+    const a = new Device();
+    const b = new Device();
+    course(a, "Maths");
+    const concept = (id: string) => ({ id, createdAt: T, updatedAt: T, courseId: "aaaaaaaa-1", title: id, summary: "", order: 0, prerequisites: [] });
+    a.edit("concepts", concept("k1"));
+    const gone = a.edit("concepts", concept("k2"));
+    const f = fakeFolder();
+    await writeFolder(a, f.handle);
+    await readFolder(b, f.handle);
+    b.edit("concepts", concept("k3"));
+    b.edit("concepts", { ...gone, deletedAt: Date.now() });
+    await writeFolder(b, f.handle);
+    a.edit("concepts", concept("k0"));
+    await writeFolder(a, f.handle);
+    const ids = (p: string) => (f.list().get(p) ?? "").trim().split("\n").map((l) => (JSON.parse(l) as Base).id);
+    expect(ids("courses/maths-aaaaaaaa/concepts.jsonl")).toEqual(["k0", "k1", "k3"]);
+    expect(ids("deleted/concepts.jsonl")).toEqual(["k2"]);
+    const c = new Device();
+    await readFolder(c, f.handle);
+    expect(c.live("concepts").map((r) => r.id).sort()).toEqual(["k0", "k1", "k3"]);
+  });
+
+  test("a file standing for this device's note that cannot be read is left as it is, with its text", async () => {
+    const d = new Device();
+    course(d, "Maths");
+    const s = d.edit<Source>("sources", { id: "dddddddd-4", createdAt: T, updatedAt: T, courseId: "aaaaaaaa-1", kind: "text", title: "Algebra", text: "x + 1", status: "ready" } as Source);
+    const f = fakeFolder();
+    await writeFolder(d, f.handle);
+    const dir = "courses/maths-aaaaaaaa/sources/algebra-dddddddd";
+    // Written by a newer amphi, which keeps the status in another form.
+    const newer = JSON.stringify({ ...s, text: undefined, status: { step: 1 } });
+    f.put(`${dir}/source.json`, newer);
+    f.put(`${dir}/text.md`, "The newer text.");
+    expect(await writeFolder(d, f.handle)).toMatchObject({ written: 0, removed: 0, unread: [`${dir}/source.json`] });
+    expect(f.list().get(`${dir}/source.json`)).toBe(newer);
+    expect(f.list().get(`${dir}/text.md`)).toBe("The newer text.");
+  });
 });

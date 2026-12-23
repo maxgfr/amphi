@@ -472,7 +472,21 @@ function LocalFolder() {
             onClick={() =>
               void run(async (local, store, d) => {
                 const r = await local.writeFolder(store, d);
-                return t(`Folder updated: ${r.written} file(s) written, ${r.removed} removed.`, `Dossier à jour : ${r.written} fichier(s) écrit(s), ${r.removed} supprimé(s).`, `Ordner aktualisiert: ${r.written} Datei(en) geschrieben, ${r.removed} entfernt.`);
+                return [
+                  t(`Folder updated: ${r.written} file(s) written, ${r.removed} removed.`, `Dossier à jour : ${r.written} fichier(s) écrit(s), ${r.removed} supprimé(s).`, `Ordner aktualisiert: ${r.written} Datei(en) geschrieben, ${r.removed} entfernt.`),
+                  r.newer
+                    ? t(
+                        `${r.newer} item(s) are newer in the folder and were left as they are: read from the folder to get them.`,
+                        `${r.newer} élément(s) sont plus récents dans le dossier et ont été laissés tels quels : lisez depuis le dossier pour les récupérer.`,
+                        `${r.newer} Einträge sind im Ordner neuer und blieben unverändert: Lesen Sie aus dem Ordner, um sie zu übernehmen.`,
+                      )
+                    : "",
+                  r.unread.length
+                    ? t(`${r.unread.length} file(s) there could not be read and were left as they are.`, `${r.unread.length} fichier(s) du dossier sont illisibles et ont été laissés tels quels.`, `${r.unread.length} Datei(en) dort konnten nicht gelesen werden und blieben unverändert.`)
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
               })
             }
           >

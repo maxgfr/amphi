@@ -33,7 +33,7 @@ import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 import { conflictTitle } from "../i18n.ts";
 import { CryptoError, checkMatches, checkValue, decryptFile, deriveKeys, encryptFile, fromBase64, KDF_COSTS, type KdfCosts, type Keys, newSalt, objectName, toBase64 } from "./crypto.ts";
-import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, ownerOf, partsOf, readLines, type RecordsByTable, stableJson } from "./files.ts";
+import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, idIn, ownerOf, partsOf, readLines, type RecordsByTable, sameLines, stableJson } from "./files.ts";
 import { type Change, type GitHub, gitBlobSha, type Head, MAX_FILE_BYTES, SyncError } from "./github.ts";
 
 export type Mode = "plain" | "encrypted";
@@ -254,16 +254,6 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Prom
   );
 }
 
-/** The id of a record in JSON, even one that cannot be read otherwise. */
-function idIn(json: string): string | undefined {
-  try {
-    const id = (JSON.parse(json) as { id?: unknown } | null)?.id;
-    return typeof id === "string" ? id : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 // ---- one round
 
 async function round(o: SyncOptions): Promise<SyncResult> {
@@ -470,7 +460,7 @@ async function round(o: SyncOptions): Promise<SyncResult> {
       });
       const all = [...lines.map((l) => l.line), ...(part?.kept ?? [])];
       // Their order alone is no change, or two versions of amphi would undo each other.
-      if (!all.length || (part && [...all].sort().join("\n") === [...part.all].sort().join("\n"))) continue;
+      if (!all.length || (part && sameLines(all, part.all))) continue;
       text = `${all.join("\n")}\n`;
     }
     const plain = gitBlobSha(text);

@@ -378,6 +378,19 @@ export const readLines = (table: Table, text: string): { line: string; record: B
     .filter((l) => l.trim())
     .map((l) => ({ line: l, record: lineRecord(table, l) }));
 
+/** Whether two files hold the same lines, in any order. */
+export const sameLines = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
+
+/** The id of a record in JSON, even one that cannot be read otherwise. */
+export function idIn(json: string): string | undefined {
+  try {
+    const id = (JSON.parse(json) as { id?: unknown } | null)?.id;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface Decoded extends Snapshot {
   /** Files that could not be read (bad JSON, invalid records), left out. */
   problems: string[];

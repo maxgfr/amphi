@@ -10,7 +10,7 @@
 import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 import { mergeRecords, type LocalStore } from "./engine.ts";
-import { blobPath, blobRefs, checkRecord, classify, courseDirFor, decode, encode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, namedFor, ownerOf, type RecordsByTable, type Snapshot } from "./files.ts";
+import { blobPath, blobRefs, checkRecord, classify, courseDirFor, decode, encode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, idIn, namedFor, ownerOf, readLines, type RecordsByTable, sameLines, type Snapshot } from "./files.ts";
 
 /** Biggest backup read back, unpacked. */
 export const MAX_IMPORT_BYTES = 4 * 1000 * 1000 * 1000;
@@ -233,12 +233,85 @@ async function removable(existing: Map<string, FileSystemFileHandle>, want: Map<
   return [...out].sort((a, b) => Number(classify(a)?.kind === "record") - Number(classify(b)?.kind === "record"));
 }
 
+export interface FolderReport {
+  written: number;
+  removed: number;
+  /** Records newer in the folder than here, left as they are there. */
+  newer: number;
+  /** Files standing for records of this device that cannot be read, left as they are too. */
+  unread: string[];
+}
+
+/**
+ * What the folder holds that this device's files would undo, as another device
+ * may have written there since it was last read here: a record newer than
+ * here, or one that cannot be read, keeps its files (`left`); in a file of
+ * JSON lines, so do the lines of records newer than here, not known here or
+ * that cannot be read (put into `files`).
+ */
+async function ahead(existing: Map<string, FileSystemFileHandle>, files: Map<string, string>, records: RecordsByTable): Promise<{ left: Set<string>; newer: number; unread: string[] }> {
+  const mine = new Map<string, number>();
+  for (const t of TABLES) for (const r of records[t] ?? []) mine.set(`${t}/${r.id}`, r.updatedAt);
+  const newer = new Set<string>();
+  const unread = new Set<string>();
+  /** The records of those that cannot be read. */
+  const theirs = new Set<string>();
+  const lines = new Map<string, { all: string[]; kept: string[] }>();
+  for (const [p, h] of existing) {
+    const k = classify(p);
+    if (k?.kind !== "record" && k?.kind !== "lines") continue;
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(await (await h.getFile()).arrayBuffer());
+    } catch {
+      if (files.has(p)) unread.add(p);
+      continue;
+    }
+    // A file of one record is read as one line.
+    const all = readLines(k.table, k.kind === "lines" ? text : text.replace(/[\r\n]+/g, " "));
+    const kept = all.filter(({ line, record }) => {
+      const key = `${k.table}/${record?.id ?? idIn(line) ?? ""}`;
+      const at = mine.get(key);
+      if (!record) {
+        if (at !== undefined) theirs.add(key);
+        if (at !== undefined || (k.kind === "record" && files.has(p))) unread.add(p);
+        return true;
+      }
+      if (at !== undefined && record.updatedAt > at) newer.add(key);
+      return at === undefined || record.updatedAt > at;
+    });
+    if (k.kind === "lines") lines.set(p, { all: all.map((l) => l.line), kept: kept.map((l) => l.line) });
+  }
+  const byId = (a: string, b: string) => {
+    const [x, y] = [idIn(a) ?? "", idIn(b) ?? ""];
+    return x < y ? -1 : x > y ? 1 : 0;
+  };
+  const stays = (key: string) => newer.has(key) || theirs.has(key);
+  const left = new Set<string>(unread);
+  for (const [p, text] of files) {
+    const k = classify(p);
+    const there = lines.get(p);
+    if (k?.kind === "record" && stays(`${k.table}/${idIn(text) ?? ""}`)) left.add(p);
+    if (k?.kind !== "lines" || (left.has(p) && !there)) continue;
+    const ours = readLines(k.table, text).filter((l) => !stays(`${k.table}/${l.record?.id ?? ""}`));
+    const all = [...ours.map((l) => l.line), ...(there?.kept ?? [])];
+    if (!all.length || (there && sameLines(all, there.all))) left.add(p);
+    else {
+      left.delete(p);
+      files.set(p, `${all.sort(byId).join("\n")}\n`);
+    }
+  }
+  for (const p of files.keys()) if (left.has(ownerOf(p) ?? "")) left.add(p);
+  return { left, newer: newer.size, unread: [...unread] };
+}
+
 /**
  * Makes the folder hold this device's data: changed files written, files of
- * records moved, renamed or deleted here removed (`removable`). A folder whose
- * amphi.json cannot be read, or is of another format, is left untouched.
+ * records moved, renamed or deleted here removed (`removable`), except where
+ * the folder is ahead of this device (`ahead`). A folder whose amphi.json
+ * cannot be read, or is of another format, is left untouched.
  */
-export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHandle): Promise<{ written: number; removed: number }> {
+export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHandle): Promise<FolderReport> {
   const existing = await walk(dir as Dir);
   const enc = new TextEncoder();
   const want = new Map<string, Uint8Array>();
@@ -253,7 +326,9 @@ export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHan
     want.set(HEADER, bytes);
   } else want.set(HEADER, enc.encode(`${JSON.stringify(header(store.now()), null, 2)}\n`));
   const records = await recordsOf(store);
-  for (const [p, text] of encodeRecords(records)) want.set(p, enc.encode(text));
+  const files = encodeRecords(records);
+  const { left, newer, unread } = await ahead(existing, files, records);
+  for (const [p, text] of files) want.set(p, enc.encode(text));
   const remove = await removable(existing, want, records);
   let written = 0;
   let removed = 0;
@@ -264,6 +339,7 @@ export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHan
     written++;
   };
   for (const [p, bytes] of want) {
+    if (left.has(p)) continue;
     const h = existing.get(p);
     if (h && same(new Uint8Array(await (await h.getFile()).arrayBuffer()), bytes)) continue;
     await write(p, bytes);
@@ -282,7 +358,7 @@ export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHan
     await removeAt(dir, p);
     removed++;
   }
-  return { written, removed };
+  return { written, removed, newer, unread };
 }
 
 /** Merges what a folder holds into this device. */

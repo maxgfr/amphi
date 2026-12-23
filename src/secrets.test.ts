@@ -146,8 +146,9 @@ describe("passphrase mode", () => {
   });
 
   test("the app's vault: saving a key works, and a vault on the device never locks itself", async () => {
-    const { loadVault, getSecret, setSecret, vault, vaultMode } = await import("./secrets.ts");
-    await loadVault();
+    const { getSecret, resetVault, setSecret, vault, vaultMode } = await import("./secrets.ts");
+    // The module loads its vault once: the tests before this one already did.
+    await resetVault();
     expect(vault.getState()).toBe("unlocked");
     expect(vaultMode()).toBe("device");
     await setSecret("github-token", "github_pat_again");

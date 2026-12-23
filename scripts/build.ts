@@ -35,6 +35,14 @@ const noNodeBuiltins: Bun.BunPlugin = {
   },
 };
 
+// Sign-in to a gateway amphi never uses (see scripts/vercel-oidc-stub.ts).
+const noVercelSignIn: Bun.BunPlugin = {
+  name: "no-vercel-sign-in",
+  setup(build) {
+    build.onResolve({ filter: /^@vercel\/oidc$/ }, () => ({ path: `${root}scripts/vercel-oidc-stub.ts` }));
+  },
+};
+
 // eSpeak NG for the voice worker, with only the data of the languages it reads (see scripts/espeak.ts).
 const PIPER = `${root}node_modules/@diffusionstudio/piper-wasm/build/`;
 const espeak = trimEspeak(await Bun.file(`${PIPER}piper_phonemize.js`).text(), new Uint8Array(await Bun.file(`${PIPER}piper_phonemize.data`).arrayBuffer()));
@@ -58,7 +66,7 @@ check(
     splitting: true,
     naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
     define,
-    plugins: [noNodeBuiltins],
+    plugins: [noNodeBuiltins, noVercelSignIn],
   }),
 );
 for (const name of WORKERS) {
@@ -75,7 +83,7 @@ for (const name of WORKERS) {
       splitting: true,
       naming: { entry: `${name}.js`, chunk: `assets/w-${name}-[name]-[hash].[ext]`, asset: "assets/[name]-[hash].[ext]" },
       define,
-      plugins: [noNodeBuiltins, trimmedEspeak],
+      plugins: [noNodeBuiltins, noVercelSignIn, trimmedEspeak],
     }),
   );
 }

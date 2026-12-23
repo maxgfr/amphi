@@ -2,10 +2,10 @@
 // a summary, a study guide, a briefing, a FAQ, an essay plan, a comparison
 // of lessons or a glossary. Exported as Markdown or printed to PDF.
 
-import { useState } from "react";
 import { budgetFor, buildContext, CITE_RULE } from "../ai/context.ts";
 import { ask, capabilities, writeIn } from "../ai/llm.ts";
 import { type T, trIn, useLang } from "../i18n.ts";
+import { useEdit } from "../ui/edit.ts";
 import { Icon } from "../ui/icons.tsx";
 import { openCitation } from "../ui/cite.ts";
 import { Field, slug } from "../ui/kit.tsx";
@@ -81,14 +81,14 @@ function Options({ value, onChange }: OptionsProps<ReportOptions>) {
 
 function View({ artifact, onChange }: ViewProps<ReportData>) {
   const { t } = useLang();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(artifact.data.markdown);
-  if (editing)
+  const edit = useEdit(artifact.id, artifact.data.markdown);
+  const { text } = edit;
+  if (text !== undefined)
     return (
       <div className="stack">
-        <textarea rows={24} value={text} onChange={(e) => setText(e.currentTarget.value)} aria-label={t("Report", "Rapport", "Bericht")} />
+        <textarea rows={24} value={text} onChange={(e) => edit.change(e.currentTarget.value)} aria-label={t("Report", "Rapport", "Bericht")} />
         <div className="row end">
-          <button type="button" className="secondary" onClick={() => setEditing(false)}>
+          <button type="button" className="secondary" onClick={edit.end}>
             {t("Cancel", "Annuler", "Abbrechen")}
           </button>
           <button
@@ -96,7 +96,7 @@ function View({ artifact, onChange }: ViewProps<ReportData>) {
             className="primary"
             onClick={() => {
               onChange({ ...artifact.data, markdown: text });
-              setEditing(false);
+              edit.end();
             }}
           >
             {t("Save", "Enregistrer", "Speichern")}
@@ -107,7 +107,7 @@ function View({ artifact, onChange }: ViewProps<ReportData>) {
   return (
     <div className="stack">
       <div className="row no-print">
-        <button type="button" className="secondary" onClick={() => setEditing(true)}>
+        <button type="button" className="secondary" onClick={edit.start}>
           <Icon name="edit" size={18} /> {t("Edit", "Modifier", "Bearbeiten")}
         </button>
       </div>

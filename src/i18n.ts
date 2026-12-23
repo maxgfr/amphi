@@ -53,6 +53,9 @@ export function useLang(): { lang: Lang; t: T } {
 /** For code outside components (errors, titles, prompts' fallbacks). */
 export const tr: T = (en, fr, de) => pick(lang, en, fr, de);
 
+/** The title of a text kept beside the one that was changed at the same time, on another device or in another tab. */
+export const conflictTitle = (title: unknown): string => `${String(title ?? "")} (${tr("conflict copy", "copie en conflit", "Konfliktkopie")})`;
+
 /** Strings in a course's language rather than the interface's (titles of what is generated); English for others. */
 export const trIn =
   (code: string | undefined): T =>

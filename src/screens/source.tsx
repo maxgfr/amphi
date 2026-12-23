@@ -3,11 +3,12 @@
 // this screen at the page or the moment it points to.
 
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { get, update } from "../data/db.ts";
+import { fresh, get, put, update } from "../data/db.ts";
 import { useBlobUrl, useLive } from "../data/hooks.ts";
 import type { Source } from "../data/schema.ts";
-import { clock, useLang } from "../i18n.ts";
+import { clock, conflictTitle, useLang } from "../i18n.ts";
 import { href } from "../router.ts";
+import { useEdit } from "../ui/edit.ts";
 import { courseHue, useOpenCourse } from "../ui/hue.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Back, Empty, Notice } from "../ui/kit.tsx";
@@ -108,22 +109,25 @@ function PdfText({ source, page }: { source: Source; page?: number }) {
 
 function NoteView({ source }: { source: Source }) {
   const { t } = useLang();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(source.text ?? "");
-  if (editing)
+  const edit = useEdit(source.id, source.text ?? "");
+  const { text, before } = edit;
+  if (text !== undefined)
     return (
       <div className="stack">
-        <textarea rows={20} value={text} onChange={(e) => setText(e.currentTarget.value)} aria-label={t("Text", "Texte", "Text")} />
+        <textarea rows={20} value={text} onChange={(e) => edit.change(e.currentTarget.value)} aria-label={t("Text", "Texte", "Text")} />
         <div className="row end">
-          <button type="button" className="secondary" onClick={() => setEditing(false)}>
+          <button type="button" className="secondary" onClick={edit.end}>
             {t("Cancel", "Annuler", "Abbrechen")}
           </button>
           <button
             type="button"
             className="primary"
             onClick={async () => {
+              // Changed by a sync or in another tab while it was edited here: that text is kept too.
+              const now = await get("sources", source.id);
+              if (now?.text && now.text !== before && now.text !== text) await put("sources", { ...now, ...fresh(), title: conflictTitle(now.title) });
               await update("sources", source.id, { text });
-              setEditing(false);
+              edit.end();
             }}
           >
             {t("Save", "Enregistrer", "Speichern")}
@@ -134,7 +138,7 @@ function NoteView({ source }: { source: Source }) {
   return (
     <div className="stack">
       <div className="row">
-        <button type="button" className="secondary" onClick={() => setEditing(true)}>
+        <button type="button" className="secondary" onClick={edit.start}>
           <Icon name="edit" size={18} /> {t("Edit", "Modifier", "Bearbeiten")}
         </button>
       </div>

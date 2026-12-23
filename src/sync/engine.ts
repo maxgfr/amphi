@@ -27,7 +27,7 @@
 
 import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
-import { tr } from "../i18n.ts";
+import { conflictTitle } from "../i18n.ts";
 import { CryptoError, checkMatches, checkValue, decryptFile, deriveKeys, encryptFile, fromBase64, KDF_COSTS, type KdfCosts, type Keys, newSalt, objectName, toBase64 } from "./crypto.ts";
 import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, ownerOf, partsOf, type RecordsByTable, stableJson } from "./files.ts";
 import { type Change, type GitHub, gitBlobSha, type Head, MAX_FILE_BYTES, SyncError } from "./github.ts";
@@ -112,7 +112,7 @@ function conflictCopy(table: Table, winner: Rec, loser: Rec, store: LocalStore):
   const lost = textOf(loser);
   if (typeof lost !== "string" || !lost.trim() || (!winner.deletedAt && lost === textOf(winner))) return null;
   const now = store.now();
-  const copy: Rec = { ...loser, id: store.newId(), title: `${String(loser.title ?? "")} (${tr("conflict copy", "copie en conflit", "Konfliktkopie")})`, createdAt: now, updatedAt: now };
+  const copy: Rec = { ...loser, id: store.newId(), title: conflictTitle(loser.title), createdAt: now, updatedAt: now };
   delete copy.deletedAt;
   return copy;
 }

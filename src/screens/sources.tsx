@@ -7,6 +7,7 @@ import type { Id, Source } from "../data/schema.ts";
 import { bytes, clock, count, useLang } from "../i18n.ts";
 import { href } from "../router.ts";
 import { RecoveryNotice } from "../speech/recovery.tsx";
+import { useEdit } from "../ui/edit.ts";
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { Empty, Field, Notice, Sheet } from "../ui/kit.tsx";
 import { moveToTrash } from "../ui/trash.ts";
@@ -112,15 +113,17 @@ export function SourceList({ sources, courseId, lessonId }: { sources: Source[];
           <p>{t("PDF, Markdown, text, audio or video. Or record the lecture.", "PDF, Markdown, texte, audio ou vidéo. Ou enregistrez le cours.", "PDF, Markdown, Text, Audio oder Video. Oder nehmen Sie die Vorlesung auf.")}</p>
         </Empty>
       )}
-      {noting ? <NoteSheet onClose={() => setNoting(false)} onSave={(title, text) => addNote({ courseId, lessonId }, title, text)} /> : null}
+      {noting ? <NoteSheet onClose={() => setNoting(false)} unsaved={`new-note/${courseId}/${lessonId ?? ""}`} onSave={(title, text) => addNote({ courseId, lessonId }, title, text)} /> : null}
     </section>
   );
 }
 
-function NoteSheet({ onClose, onSave }: { onClose: () => void; onSave: (title: string, text: string) => Promise<unknown> }) {
+/** `unsaved` names the text while it is not added: closing the sheet by mistake does not lose it. */
+function NoteSheet({ unsaved, onClose, onSave }: { unsaved: string; onClose: () => void; onSave: (title: string, text: string) => Promise<unknown> }) {
   const { t } = useLang();
   const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
+  const edit = useEdit(unsaved, "");
+  const text = edit.text ?? "";
   return (
     <Sheet open onClose={onClose} title={t("New note", "Nouvelle note", "Neue Notiz")} wide>
       <form
@@ -128,6 +131,7 @@ function NoteSheet({ onClose, onSave }: { onClose: () => void; onSave: (title: s
         onSubmit={async (e) => {
           e.preventDefault();
           await onSave(title.trim() || t("Note", "Note", "Notiz"), text);
+          edit.end();
           onClose();
         }}
       >
@@ -135,7 +139,7 @@ function NoteSheet({ onClose, onSave }: { onClose: () => void; onSave: (title: s
           <input value={title} onChange={(e) => setTitle(e.currentTarget.value)} data-autofocus />
         </Field>
         <Field label={t("Text (Markdown)", "Texte (Markdown)", "Text (Markdown)")}>
-          <textarea rows={14} value={text} onChange={(e) => setText(e.currentTarget.value)} required />
+          <textarea rows={14} value={text} onChange={(e) => edit.change(e.currentTarget.value)} required />
         </Field>
         <div className="row end">
           <button type="submit" className="primary" disabled={!text.trim()}>

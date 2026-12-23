@@ -2,12 +2,12 @@
 // voice (Settings → Voices), with the text following the voice. Exported as
 // the audio file, the transcript in Markdown, and WebVTT subtitles.
 
-import { useState } from "react";
 import { z } from "zod";
 import { budgetFor, buildContext } from "../ai/context.ts";
 import { capabilities, writeIn } from "../ai/llm.ts";
 import { askJson } from "../ai/structured.ts";
 import { trIn, useLang } from "../i18n.ts";
+import { useEdit } from "../ui/edit.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Field, Notice, slug } from "../ui/kit.tsx";
 import type { Line } from "../voice/mix.ts";
@@ -61,17 +61,17 @@ function Options({ value, onChange }: OptionsProps<AudioOptions>) {
 
 function View({ artifact, onChange }: ViewProps<AudioData>) {
   const { t } = useLang();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(artifact.data.paragraphs.join("\n\n"));
+  const edit = useEdit(artifact.id, artifact.data.paragraphs.join("\n\n"));
+  const { text } = edit;
   const lines = audioLines(artifact.data);
   const current = isCurrent(artifact.data.audio, lines);
-  if (editing)
+  if (text !== undefined)
     return (
       <div className="stack">
-        <textarea rows={20} value={text} onChange={(e) => setText(e.currentTarget.value)} aria-label={t("Script", "Script", "Skript")} />
+        <textarea rows={20} value={text} onChange={(e) => edit.change(e.currentTarget.value)} aria-label={t("Script", "Script", "Skript")} />
         <p className="meta">{t("One paragraph per block, separated by a blank line. Save, then synthesize again.", "Un paragraphe par bloc, séparés par une ligne vide. Enregistrez, puis synthétisez à nouveau.", "Ein Absatz pro Block, durch eine Leerzeile getrennt. Speichern Sie und synthetisieren Sie dann neu.")}</p>
         <div className="row end">
-          <button type="button" className="secondary" onClick={() => setEditing(false)}>
+          <button type="button" className="secondary" onClick={edit.end}>
             {t("Cancel", "Annuler", "Abbrechen")}
           </button>
           <button
@@ -79,7 +79,7 @@ function View({ artifact, onChange }: ViewProps<AudioData>) {
             className="primary"
             onClick={() => {
               onChange({ ...artifact.data, paragraphs: text.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean) });
-              setEditing(false);
+              edit.end();
             }}
           >
             {t("Save", "Enregistrer", "Speichern")}
@@ -93,10 +93,7 @@ function View({ artifact, onChange }: ViewProps<AudioData>) {
         <button
           type="button"
           className="secondary"
-          onClick={() => {
-            setText(artifact.data.paragraphs.join("\n\n"));
-            setEditing(true);
-          }}
+          onClick={edit.start}
         >
           <Icon name="edit" size={18} /> {t("Edit the script", "Modifier le script", "Skript bearbeiten")}
         </button>

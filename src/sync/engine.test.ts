@@ -195,6 +195,58 @@ describe("sync engine (plain)", () => {
     expect(paths(fake)).toEqual(before);
   });
 
+  test("a record changed elsewhere into something this device cannot read is not written over, nor is its text", async () => {
+    const { fake, run } = setup();
+    const a = new Device();
+    const c = a.edit("courses", course());
+    const n = a.edit("sources", note(c, "The text both devices had."));
+    await run(a);
+    const json = paths(fake).find((p) => p.endsWith("/source.json")) ?? "";
+    const text = json.replace("source.json", "text.md");
+    // Changed by a newer amphi, which keeps the status in another form.
+    const theirs = JSON.stringify({ ...n, text: undefined, status: { step: 1 }, updatedAt: n.updatedAt + 60_000 });
+    fake.commitFiles({ [json]: theirs, [text]: "The newer text." });
+    const untouched = () => expect([fake.text(json), fake.text(text)]).toEqual([theirs, "The newer text."]);
+    expect(await run(a)).toMatchObject({ problems: [json.slice("amphi/".length)], held: 0 });
+    untouched();
+    // A change made here to that note waits, under a new name too; the rest goes on.
+    a.edit("sources", { ...n, title: "Renamed here", text: "Edited here." });
+    a.edit("lessons", lesson(c, "Another lesson"));
+    for (let i = 0; i < 2; i++) {
+      expect((await run(a)).held).toBe(1);
+      untouched();
+    }
+    expect(await pendingChanges(a, "sync")).toBe(1);
+    expect(paths(fake).some((p) => p.includes("renamed-here"))).toBe(false);
+    expect(paths(fake).some((p) => p.includes("another-lesson"))).toBe(true);
+    // Once it can be read (amphi updated), both texts are there.
+    fake.commitFiles({ [json]: JSON.stringify({ ...n, text: undefined, updatedAt: n.updatedAt + 60_000 }) });
+    expect(await run(a)).toMatchObject({ problems: [], held: 0, conflicts: 1 });
+    expect((a.live("sources") as Source[]).map((s) => s.text).sort()).toEqual(["Edited here.", "The newer text."]);
+  });
+
+  test("a line this device cannot read stays in its file, and the other lines go on syncing", async () => {
+    const { fake, run } = setup();
+    const a = new Device();
+    const c = a.edit("courses", course());
+    const event = (id: string) => ({ id, createdAt: T, updatedAt: T, courseId: c.id, kind: "quiz", score: 1, at: T });
+    a.edit("events", event("e1"));
+    await run(a);
+    const file = paths(fake).find((p) => p.endsWith("/events.jsonl")) ?? "";
+    const strange = JSON.stringify({ ...event("e0"), createdAt: "2026-12-23" });
+    fake.commitFiles({ [file]: `${strange}\n${fake.text(file)}` });
+    const commits = () => fake.count("POST /git/commits");
+    const before = commits();
+    await run(a);
+    expect(commits()).toBe(before);
+    a.edit("events", event("e2"));
+    for (let i = 0; i < 2; i++) await run(a);
+    expect(commits()).toBe(before + 1);
+    const lines = (fake.text(file) ?? "").trim().split("\n");
+    expect(lines).toContain(strange);
+    expect(lines.map((l) => (JSON.parse(l) as { id: string }).id).sort()).toEqual(["e0", "e1", "e2"]);
+  });
+
   test("the trash syncs: a trashed source keeps its file, a restore comes back, a purge is a deletion", async () => {
     const { fake, run } = setup();
     const a = new Device();
@@ -361,6 +413,26 @@ describe("sync engine (encrypted)", () => {
       expect(written).not.toContain("Secret plans");
       expect((err as SyncError)?.kind).toBe("downgrade");
     }
+  });
+
+  test("an object of this device's note that can no longer be read is left as it is, with the note's text", async () => {
+    const { fake, run } = setup();
+    const a = new Device();
+    const c = a.edit("courses", course());
+    a.edit("sources", note(c, "A text."));
+    const secret = { mode: "encrypted", passphrase: "a long enough passphrase" } as const;
+    await run(a, secret);
+    const { manifest } = a.meta.get("sync") as { manifest: Record<string, { name?: string }> };
+    const stored = (end: string) => `amphi/${manifest[Object.keys(manifest).find((p) => p.endsWith(end)) ?? ""]?.name}`;
+    const [json, text] = [stored("/source.json"), stored("/text.md")];
+    const kept = fake.text(text);
+    // As a later version of the encryption would look like from here.
+    fake.commitFiles({ [json]: "another version" });
+    a.edit("sources", { ...(a.live("sources")[0] as Source), text: "Edited here." });
+    const r = await run(a, secret);
+    expect(r).toMatchObject({ problems: [json.slice("amphi/".length)], held: 1 });
+    expect(fake.text(json)).toBe("another version");
+    expect(fake.text(text)).toBe(kept);
   });
 
   test("a damaged object is reported and left alone", async () => {

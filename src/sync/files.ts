@@ -363,6 +363,21 @@ export function checkRecord(table: Table, v: unknown): Base | null {
   return r.success ? (r.data as Base) : null;
 }
 
+const lineRecord = (table: Table, l: string): Base | null => {
+  try {
+    return checkRecord(table, JSON.parse(l));
+  } catch {
+    return null;
+  }
+};
+
+/** A file of JSON lines, taken apart: each line with its record, or null for one this amphi cannot read. */
+export const readLines = (table: Table, text: string): { line: string; record: Base | null }[] =>
+  text
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => ({ line: l, record: lineRecord(table, l) }));
+
 export interface Decoded extends Snapshot {
   /** Files that could not be read (bad JSON, invalid records), left out. */
   problems: string[];
@@ -388,7 +403,11 @@ export function decode(files: Map<string, Uint8Array>): Decoded {
     try {
       if (k.kind === "blob") blobs.push({ id: k.id, mime: k.mime, bytes });
       else if (k.kind === "lines") {
-        for (const l of dec.decode(bytes).split("\n")) if (l.trim()) add(k.table, JSON.parse(l), path);
+        // Each on its own: one that cannot be read does not hide the next ones.
+        for (const { record } of readLines(k.table, dec.decode(bytes))) {
+          if (record) (records[k.table] ??= []).push(record);
+          else problems.push(path);
+        }
       } else if (k.kind === "record") {
         const v = JSON.parse(dec.decode(bytes)) as Record<string, unknown>;
         if (k.table === "sources" && v && typeof v === "object") {

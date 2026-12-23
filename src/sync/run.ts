@@ -171,7 +171,7 @@ async function runOnce(auto: boolean): Promise<SyncResult | null> {
     await purgeTrash().catch(() => {});
     // Edits made during the sync go with the next one.
     await refreshPending().catch(() => {});
-    if (status.config?.auto && status.pending > 0) later(DEBOUNCE_MS);
+    if (status.config?.auto && status.pending > result.held) later(DEBOUNCE_MS);
     return result;
   } catch (e) {
     const err = e as { name?: string; kind?: SyncErrorKind; message?: string; retryAfterMs?: number };

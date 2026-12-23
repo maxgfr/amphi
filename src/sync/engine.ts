@@ -23,13 +23,17 @@
 //     emptying the trash makes tombstones, after a round so a restore made
 //     elsewhere has arrived first.
 // A file deleted by hand in the repository is written again (a deletion is a
-// tombstone, made in amphi); files amphi does not know are left untouched.
+// tombstone, made in amphi); files amphi does not know are left untouched. So
+// is a record this device cannot read (written by a newer amphi, damaged):
+// neither removed nor written over, with its text, pages and transcript, and
+// a change made here to that record waits. In a file of JSON lines only the
+// lines that cannot be read are kept as they are.
 
 import type { Base, Table } from "../data/schema.ts";
 import { TABLES } from "../data/schema.ts";
 import { conflictTitle } from "../i18n.ts";
 import { CryptoError, checkMatches, checkValue, decryptFile, deriveKeys, encryptFile, fromBase64, KDF_COSTS, type KdfCosts, type Keys, newSalt, objectName, toBase64 } from "./crypto.ts";
-import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, ownerOf, partsOf, type RecordsByTable, stableJson } from "./files.ts";
+import { blobPath, blobRefs, classify, decode, encodeRecords, FORMAT, HEADER, type Header, headerSchema, ownerOf, partsOf, readLines, type RecordsByTable, stableJson } from "./files.ts";
 import { type Change, type GitHub, gitBlobSha, type Head, MAX_FILE_BYTES, SyncError } from "./github.ts";
 
 export type Mode = "plain" | "encrypted";
@@ -98,6 +102,8 @@ export interface SyncResult {
   skipped: { id: string; size: number }[];
   /** Files of the repository that could not be read. */
   problems: string[];
+  /** Records changed here that wait because the repository's version cannot be read. */
+  held: number;
   commit?: string;
 }
 
@@ -248,6 +254,16 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Prom
   );
 }
 
+/** The id of a record in JSON, even one that cannot be read otherwise. */
+function idIn(json: string): string | undefined {
+  try {
+    const id = (JSON.parse(json) as { id?: unknown } | null)?.id;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // ---- one round
 
 async function round(o: SyncOptions): Promise<SyncResult> {
@@ -285,6 +301,8 @@ async function round(o: SyncOptions): Promise<SyncResult> {
 
   // 1. The repository's files, as paths of the plain tree.
   const problems: string[] = [];
+  /** Encrypted mode: objects that could not be decrypted, by their stored name. */
+  const sealed = new Set<string>();
   const known = new Map<string, { stored: string; sha: string }>();
   const fetched = new Map<string, Uint8Array>();
   const remoteBlobs = new Map<string, string>(); // plain: blob id → path
@@ -322,6 +340,7 @@ async function round(o: SyncOptions): Promise<SyncResult> {
       fetched.set(path, plain);
     } catch {
       problems.push(stored);
+      sealed.add(stored);
     }
   };
   await pool(toFetch, 6, fetchOne);
@@ -393,9 +412,69 @@ async function round(o: SyncOptions): Promise<SyncResult> {
 
   const files = encodeRecords(snapshot);
   const next: Record<string, Entry> = {};
-  for (const [logical, text] of files) {
+  const nameOf = async (logical: string) => (keys ? (manifest[logical]?.name ?? (await objectName(keys, logical))) : logical);
+  // What this device cannot read (written by a newer amphi, damaged, edited by
+  // hand) is not its to write over or remove; nor are the text, pages and
+  // transcript of a source it cannot read.
+  const unread = new Set(incoming.problems);
+  const unreadable = async (logical: string): Promise<boolean> => {
+    for (const p of [logical, ownerOf(logical)]) if (p && (unread.has(p) || (sealed.size > 0 && sealed.has(await nameOf(p))))) return true;
+    return false;
+  };
+  /** The records (`table/id`) that cannot be read, whatever the name of their file here. */
+  const theirs = new Set<string>();
+  /** Per file of JSON lines, all of them and those that cannot be read. */
+  const partly = new Map<string, { all: string[]; kept: string[] }>();
+  for (const p of unread) {
+    const k = classify(p);
+    const got = fetched.get(p);
+    if (!got || (k?.kind !== "record" && k?.kind !== "lines")) continue;
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(got);
+    } catch {
+      continue; // not even text: left whole
+    }
+    const lines = k.kind === "lines" ? readLines(k.table, text) : [{ line: text, record: null }];
+    const kept = lines.filter((l) => !l.record).map((l) => l.line);
+    if (k.kind === "lines") partly.set(p, { all: lines.map((l) => l.line), kept });
+    for (const l of kept) {
+      const id = idIn(l);
+      if (id !== undefined) theirs.add(keyOf(k.table, id));
+    }
+  }
+  /** Records whose change here waits. */
+  const left = new Set<string>();
+  if (theirs.size) {
+    for (const [logical, text] of files) {
+      const k = classify(logical);
+      if (k?.kind === "record" && theirs.has(keyOf(k.table, idIn(text) ?? ""))) unread.add(logical);
+    }
+  }
+  const received = new Map<string, number>();
+  for (const t of TABLES) for (const r of incoming.records[t] ?? []) received.set(keyOf(t, r.id), r.updatedAt);
+  for (const [logical, ours] of files) {
+    let text = ours;
+    const k = classify(logical);
+    const part = partly.get(logical);
+    if (!part && (await unreadable(logical))) {
+      if (k?.kind === "record") left.add(keyOf(k.table, idIn(ours) ?? ""));
+      if (k?.kind === "lines") for (const { record } of readLines(k.table, ours)) left.add(keyOf(k.table, record?.id ?? ""));
+      continue;
+    }
+    if (k?.kind === "lines" && (part || theirs.size)) {
+      const lines = readLines(k.table, ours).filter(({ record }) => {
+        const key = keyOf(k.table, record?.id ?? "");
+        if (theirs.has(key)) left.add(key);
+        return !theirs.has(key);
+      });
+      const all = [...lines.map((l) => l.line), ...(part?.kept ?? [])];
+      // Their order alone is no change, or two versions of amphi would undo each other.
+      if (!all.length || (part && [...all].sort().join("\n") === [...part.all].sort().join("\n"))) continue;
+      text = `${all.join("\n")}\n`;
+    }
     const plain = gitBlobSha(text);
-    const name = keys ? (manifest[logical]?.name ?? (await objectName(keys, logical))) : undefined;
+    const name = keys ? await nameOf(logical) : undefined;
     const stored = name ?? logical;
     const r = remote.get(stored);
     const m = manifest[logical];
@@ -404,23 +483,19 @@ async function round(o: SyncOptions): Promise<SyncResult> {
       next[logical] = { sha: r.sha, plain, ...(name ? { name } : {}) };
       continue;
     }
+    let sha = plain;
     if (keys && name) {
       const b64 = toBase64((await encryptFile(keys, logical, enc.encode(text))).bytes);
       changes.push({ path: name, text: b64 });
-      next[logical] = { sha: gitBlobSha(b64), plain, name };
-    } else {
-      changes.push({ path: logical, text });
-      next[logical] = { sha: plain, plain };
-    }
+      sha = gitBlobSha(b64);
+    } else changes.push({ path: logical, text });
+    // One with lines that cannot be read is read again at each round, or the next would drop them.
+    if (!part) next[logical] = { sha, plain, ...(name ? { name } : {}) };
   }
-  // Files of records that moved (a renamed course) or became tombstones. One
-  // this device could not read (written by a newer amphi, edited by hand) holds
-  // a record it does not know: it stays, with its text, pages and transcript.
-  const unread = new Set(incoming.problems);
+  // Files of records that moved (a renamed course) or became tombstones.
   for (const [logical, { stored }] of known) {
     const k = classify(logical);
-    if (!k || k.kind === "blob" || k.kind === "header" || files.has(logical)) continue;
-    if (unread.has(logical) || unread.has(ownerOf(logical) ?? "")) continue;
+    if (!k || k.kind === "blob" || k.kind === "header" || files.has(logical) || (await unreadable(logical))) continue;
     changes.push({ path: stored, remove: true });
   }
   changes.push(...blobChanges);
@@ -430,9 +505,17 @@ async function round(o: SyncOptions): Promise<SyncResult> {
     commit = await gh.commit(head, changes, (n) => `amphi: ${n} ${n === 1 ? "file" : "files"}`);
   }
   const nextBase: Record<string, number> = {};
-  for (const t of TABLES) for (const r of snapshot[t] ?? []) nextBase[keyOf(t, r.id)] = r.updatedAt;
+  let held = 0;
+  for (const t of TABLES) {
+    for (const r of snapshot[t] ?? []) {
+      const key = keyOf(t, r.id);
+      const at = left.has(key) && received.get(key) !== r.updatedAt ? base[key] : r.updatedAt;
+      if (at !== undefined) nextBase[key] = at;
+      if (at !== r.updatedAt) held++;
+    }
+  }
   await store.setMeta(o.stateKey, { created: header.created, header, headerSha, manifest: next, base: nextBase, commit } satisfies SyncState);
-  return { mode: header.mode, pulled, pushed: changes.length, conflicts: merged.conflicts, skipped, problems, commit };
+  return { mode: header.mode, pulled, pushed: changes.length, conflicts: merged.conflicts, skipped, problems: [...new Set(problems)], held, commit };
 }
 
 /** Syncs once; starts again (a few times) when another device pushed during the round. */

@@ -1,5 +1,5 @@
 import { useKeyVault } from "llm-connect/react";
-import { Fragment, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LANGS, setLang, useLang } from "./i18n.ts";
 import { applyUpdate, dismissUpdate, useWaitingUpdate } from "./pwa.ts";
 import { type Route, href, useRoute } from "./router.ts";
@@ -86,7 +86,28 @@ export function App() {
   const { state: vaultState } = useKeyVault(vault);
   useEffect(() => {
     void loadVault();
+    // Idle means without a touch or a key anywhere, not only without a use of the keys.
+    let last = 0;
+    const active = () => {
+      if (Date.now() - last < 30_000) return;
+      last = Date.now();
+      vault.touch();
+    };
+    addEventListener("pointerdown", active, true);
+    addEventListener("keydown", active, true);
+    return () => {
+      removeEventListener("pointerdown", active, true);
+      removeEventListener("keydown", active, true);
+    };
   }, []);
+  // Recording needs no key, and must be stopped without one after a long lecture.
+  const locked = vaultState === "locked" && route.page !== "record";
+  // Once open, a screen stays under the question, with what was being written there; the settings show the keys, so they go.
+  const [wasOpen, setWasOpen] = useState(false);
+  useEffect(() => {
+    if (vaultState === "unlocked") setWasOpen(true);
+  }, [vaultState]);
+  const over = wasOpen && route.page !== "settings";
   useEffect(() => {
     document.getElementById("main")?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -134,7 +155,7 @@ export function App() {
         </div>
       </header>
       <main id="main" tabIndex={-1}>
-        {vaultState === "locked" ? (
+        {locked && !over ? (
           <Unlock />
         ) : (
           <Suspense fallback={<div className="page" aria-busy="true" />}>
@@ -143,8 +164,27 @@ export function App() {
         )}
       </main>
       <CitationSheet />
+      {locked && over ? <UnlockSheet /> : null}
       <ToastRegion />
     </div>
+  );
+}
+
+/** Asked again after the idle time, above everything else on the screen; it only leaves once unlocked. */
+function UnlockSheet() {
+  const { t } = useLang();
+  const ref = useRef<HTMLDialogElement>(null);
+  const open = () => ref.current && !ref.current.open && ref.current.showModal();
+  useLayoutEffect(() => {
+    const d = ref.current;
+    open();
+    // Closed rather than only removed: the focus goes back where it was.
+    return () => d?.close();
+  }, []);
+  return (
+    <dialog ref={ref} className="sheet" aria-label={t("Unlock your keys", "Déverrouiller vos clés", "Schlüssel entsperren")} onCancel={(e) => e.preventDefault()} onClose={open}>
+      <Unlock />
+    </dialog>
   );
 }
 

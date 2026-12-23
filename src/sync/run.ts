@@ -37,6 +37,8 @@ interface Last {
   at?: number;
   mode?: Mode;
   skipped?: { id: string; size: number }[];
+  /** Files of the repository the last sync could not read. */
+  problems?: string[];
   error?: { kind: SyncErrorKind | "other"; message: string; retryAfterMs?: number; at: number };
 }
 
@@ -86,7 +88,7 @@ export function loadSync(): Promise<void> {
   return loading;
 }
 
-const EMPTY: Required<{ [K in keyof Last]: undefined }> = { at: undefined, mode: undefined, skipped: undefined, error: undefined };
+const EMPTY: Required<{ [K in keyof Last]: undefined }> = { at: undefined, mode: undefined, skipped: undefined, problems: undefined, error: undefined };
 
 // Settings changed in another tab.
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("amphi-sync");
@@ -164,7 +166,7 @@ async function runOnce(auto: boolean): Promise<SyncResult | null> {
       }
     });
     if (!result) return null;
-    const last: Last = { at: Date.now(), mode: result.mode, skipped: result.skipped };
+    const last: Last = { at: Date.now(), mode: result.mode, skipped: result.skipped, problems: result.problems };
     await setMeta(LAST_KEY, last);
     set({ ...last, error: undefined });
     // Only now: a restore made on another device has arrived and is not purged under it.
@@ -176,7 +178,7 @@ async function runOnce(auto: boolean): Promise<SyncResult | null> {
   } catch (e) {
     const err = e as { name?: string; kind?: SyncErrorKind; message?: string; retryAfterMs?: number };
     const error: Last["error"] = { kind: err.name === "SyncError" && err.kind ? err.kind : "other", message: String(err.message ?? e), retryAfterMs: err.retryAfterMs, at: Date.now() };
-    await setMeta(LAST_KEY, { at: status.at, mode: status.mode, skipped: status.skipped, error } satisfies Last);
+    await setMeta(LAST_KEY, { at: status.at, mode: status.mode, skipped: status.skipped, problems: status.problems, error } satisfies Last);
     set({ error });
     if (status.config?.auto && (error.kind === "rate-limited" || error.kind === "network")) {
       if (retryTimer) clearTimeout(retryTimer);

@@ -111,6 +111,27 @@ test("end-to-end encrypted: the repository holds opaque objects; another device 
   await b.watched.assertClean();
 });
 
+test("a repository with a file this amphi cannot read is not said to be synced", async ({ browser }) => {
+  const fake = new FakeGitHub();
+  const times = { createdAt: 1_700_000_000_000, updatedAt: 1_700_000_000_000 };
+  fake.commitFiles({
+    "amphi/amphi.json": JSON.stringify({ format: "amphi/2", mode: "plain", created: 1_700_000_000_000 }),
+    "amphi/courses/optics-aaaaaaaa/course.json": JSON.stringify({ ...times, id: "aaaaaaaa-1", kind: "course", title: "Optics" }),
+    "amphi/courses/later-bbbbbbbb/course.json": JSON.stringify({ ...times, id: "bbbbbbbb-2", kind: "course", title: { from: "a later amphi" } }),
+  });
+  const a = await device(await browser.newContext(), fake);
+  await fillRepo(a.page, fake);
+  await a.page.getByRole("button", { name: "Connect and sync" }).click();
+  await expect(a.page.getByRole("status")).toContainText("Synced in part", { timeout: 30_000 });
+  await expect(a.page.getByRole("alert")).toContainText("1 file(s) of the repository could not be read");
+  await a.page.getByText("Which ones").click();
+  await expect(a.page.getByText("courses/later-bbbbbbbb/course.json")).toBeVisible();
+  await expect(a.page.locator(".sync-badge")).toHaveAttribute("data-state", "error");
+  await a.page.goto(`${siteURL}#/courses`);
+  await expect(a.page.getByRole("main").getByText("Optics")).toBeVisible();
+  await a.watched.assertClean();
+});
+
 test("a public repository: nothing is sent before the student agrees, at the start and when it becomes public later", async ({ browser }) => {
   const fake = new FakeGitHub();
   fake.isPrivate = false;

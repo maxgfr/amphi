@@ -47,6 +47,11 @@ test("automatic sync turned off, or the repository disconnected, in another tab 
   await syncNow();
   expect(sent()).toContain("written once it is off");
 
+  // A file it cannot read is remembered with the result: Settings and the icon say so.
+  fake.commitFiles({ "amphi/courses/later-bbbbbbbb/course.json": '{"id":"bbbbbbbb-2"}' });
+  await syncNow();
+  expect(await getMeta<Record<string, unknown>>("sync-last")).toMatchObject({ problems: ["courses/later-bbbbbbbb/course.json"] });
+
   await setMeta("sync-config", null);
   await note(c.id, "written once disconnected");
   expect(await syncNow()).toBeNull();

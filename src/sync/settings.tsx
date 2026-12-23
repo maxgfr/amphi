@@ -300,7 +300,9 @@ function Connected({ s, config }: { s: SyncStatus; config: SyncConfig }) {
   const state = s.running
     ? t("Syncing…", "Synchronisation…", "Synchronisierung…")
     : s.at
-      ? t(`Synced ${relative(s.at, now, lang)}.`, `Synchronisé ${relative(s.at, now, lang)}.`, `Synchronisiert ${relative(s.at, now, lang)}.`)
+      ? s.problems?.length
+        ? t(`Synced in part ${relative(s.at, now, lang)}.`, `Synchronisé en partie ${relative(s.at, now, lang)}.`, `Teilweise synchronisiert ${relative(s.at, now, lang)}.`)
+        : t(`Synced ${relative(s.at, now, lang)}.`, `Synchronisé ${relative(s.at, now, lang)}.`, `Synchronisiert ${relative(s.at, now, lang)}.`)
       : t("Not synced yet.", "Pas encore synchronisé.", "Noch nicht synchronisiert.");
   const waiting = s.pending > 0 && !s.running ? count(s.pending, ["change waiting", "changes waiting"], ["modification en attente", "modifications en attente"], ["Änderung wartet", "Änderungen warten"], lang) : "";
   const update = (patch: Partial<SyncConfig>) => void saveConfig({ ...config, ...patch });
@@ -336,6 +338,25 @@ function Connected({ s, config }: { s: SyncStatus; config: SyncConfig }) {
             {t("Go on with this public repository", "Continuer avec ce dépôt public", "Mit diesem öffentlichen Repository fortfahren")}
           </button>
         </div>
+      ) : null}
+      {s.problems?.length ? (
+        <Notice kind="error">
+          {t(
+            `${s.problems.length} file(s) of the repository could not be read. They are left as they are there, and what they hold is missing or older on this device. If another device has a newer amphi, reload this one.`,
+            `${s.problems.length} fichier(s) du dépôt n'ont pas pu être lus. Ils y restent tels quels, et leur contenu manque ou est plus ancien sur cet appareil. Si un autre appareil a un amphi plus récent, rechargez celui-ci.`,
+            `${s.problems.length} Datei(en) des Repositorys konnten nicht gelesen werden. Sie bleiben dort unverändert, und ihr Inhalt fehlt auf diesem Gerät oder ist älter. Wenn ein anderes Gerät ein neueres amphi hat, laden Sie dieses neu.`,
+          )}
+          <details>
+            <summary>{t("Which ones", "Lesquels", "Welche")}</summary>
+            <ul>
+              {s.problems.slice(0, 50).map((p) => (
+                <li key={p}>
+                  <code>{p}</code>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </Notice>
       ) : null}
       {s.skipped?.length ? (
         <Notice>

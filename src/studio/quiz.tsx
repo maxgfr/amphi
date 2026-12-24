@@ -155,10 +155,17 @@ function View({ artifact, onChange }: ViewProps<QuizData>) {
     finishing.current = true;
     // Answers given but not checked yet count too.
     const scores: Record<string, number> = Object.fromEntries(Object.entries(checked).map(([id, c]) => [id, c.score]));
+    const ungraded: string[] = [];
     for (const id of ids) {
       if (scores[id] !== undefined) continue;
       const c = await check(byId.get(id)!);
       if (c) scores[id] = c.score;
+      else if (String(responses[id] ?? "").trim()) ungraded.push(id);
+    }
+    // An answer the model could not grade is not a wrong one: it is graded again, or by hand, before the score.
+    if (ungraded.length) {
+      finishing.current = false;
+      return setPhase({ name: "taking", ids, index: ids.indexOf(ungraded[0]!) });
     }
     const asked = ids.map((id) => byId.get(id)!);
     const { points } = tally(asked, scores);

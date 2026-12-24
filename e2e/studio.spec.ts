@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { courseWithNote, mockAi, setUpAi, watch } from "./helpers.ts";
+import { courseWithNote, MOCK_AI, mockAi, setUpAi, watch } from "./helpers.ts";
 
 test.use({ locale: "en-US" });
 
@@ -118,6 +118,28 @@ test("a quiz is taken, graded, scored, retried and exported", async ({ page }) =
   await page.getByRole("button", { name: "S1 §1" }).first().click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Entropy" })).toBeVisible();
   await w.assertClean();
+});
+
+test("an answer that could not be graded is not counted as wrong", async ({ page }) => {
+  let down = true;
+  await mockAi(page, reply);
+  await page.route(`${MOCK_AI}/chat/completions`, (route) => (down && route.request().postData()?.includes("grade a student's short answer") ? route.fulfill({ status: 400, json: { error: { message: "No credit left" } } }) : route.fallback()));
+  await setUpAi(page);
+  await courseWithNote(page);
+  await generate(page, /^Quiz/, /Quiz · Lesson 1/);
+  await page.getByRole("button", { name: "All at once" }).click();
+  await page.getByRole("button", { name: "Start the quiz" }).click();
+  await page.getByRole("radio", { name: /Disorder/ }).check();
+  await page.getByRole("radio", { name: "False" }).check();
+  await page.getByLabel("Your answer").fill("It never goes down");
+  const finish = page.getByRole("button", { name: "Finish and see the score" });
+  await finish.click();
+  await expect(page.getByRole("alert")).toContainText("No credit left");
+  await expect(page.getByRole("status").filter({ hasText: "Score" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "I was right" })).toBeVisible();
+  down = false;
+  await finish.click();
+  await expect(page.getByRole("status").filter({ hasText: "Score" })).toContainText("Score: 3 / 3");
 });
 
 test("a mind map of the whole course is edited, zoomed and exported", async ({ page }) => {

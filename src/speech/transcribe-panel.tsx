@@ -100,7 +100,7 @@ function Setup({ source }: { source: Source }) {
         if (blocked) return;
         remember(ENGINE_KEY, engineId);
         if (usedModel) remember(MODEL_KEY, usedModel);
-        startTranscription(source, { engine, language, model: usedModel });
+        startTranscription(source, { engine, language, model: usedModel, to: cloud?.recipient });
       }}
     >
       <h2 className="section-title">{t("Transcribe", "Transcrire", "Transkribieren")}</h2>

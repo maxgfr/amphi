@@ -58,12 +58,21 @@ export interface CloudResult {
 
 export async function cloudTranscribe(
   audio: Blob,
-  o: { language?: string; model?: string; signal?: AbortSignal; onPart?: (done: number, parts: number) => void; onDecode?: () => void },
+  o: { language?: string; model?: string; to?: string; signal?: AbortSignal; onPart?: (done: number, parts: number) => void; onDecode?: () => void },
 ): Promise<CloudResult> {
   await loadLlm();
   const s = savedSettings();
   const { text } = problemText(s, o.model);
   if (!s || text) throw new Error(text ?? "");
+  // The provider may have changed while this waited its turn: only the one agreed to gets the audio.
+  if (o.to !== undefined && recipient(s) !== o.to)
+    throw new Error(
+      tr(
+        "Your AI provider changed since you agreed to send this: nothing was sent. Look at who receives it now, then start again.",
+        "Votre fournisseur d'IA a changé depuis que vous avez accepté cet envoi : rien n'a été envoyé. Regardez qui le reçoit maintenant, puis relancez.",
+        "Ihr KI-Anbieter hat sich geändert, seit Sie dem Senden zugestimmt haben: Es wurde nichts gesendet. Prüfen Sie, wer es jetzt erhält, und starten Sie erneut.",
+      ),
+    );
   const engine = [recipient(s), transcriptionTargetOf(s, o.model || undefined)?.model].filter(Boolean).join(" · ");
   const call = async (piece: Blob) => {
     try {

@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { MOCK_AI, mockAi, setUpAi, siteURL, watch } from "./helpers.ts";
+import { fixture, MOCK_AI, mockAi, setUpAi, siteURL, watch } from "./helpers.ts";
 
 // Chromium's fake microphone (a beep) and no permission prompt.
 test.use({ locale: "en-US", launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } });
@@ -123,4 +124,47 @@ test("a tab closed as the first ten seconds were being counted loses none of the
   await expect(page.getByText(/was interrupted \(about 0:09 saved\)/)).toBeVisible();
   await page.getByRole("button", { name: "Recover the recording" }).click();
   await expect(page.getByRole("heading", { name: /Recording of/ })).toBeVisible();
+});
+
+test("a recording waiting for its turn is not sent to another provider than the one agreed to", async ({ page }) => {
+  const other = "http://127.0.0.1:10/v1";
+  await mockAi(page, () => "");
+  const sent: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  for (const base of [MOCK_AI, other])
+    await page.route(`${base}/audio/transcriptions`, async (route) => {
+      sent.push(base);
+      if (base === MOCK_AI) await held;
+      await route.fulfill({ json: { task: "transcribe", language: "english", duration: 1, text: "Heard.", segments: [{ id: 0, seek: 0, start: 0, end: 1, text: " Heard.", tokens: [], temperature: 0, avg_logprob: 0, compression_ratio: 1, no_speech_prob: 0 }] } });
+    });
+  await setUpAi(page);
+  await newCourse(page);
+  const course = page.url();
+  for (const name of ["one.wav", "two.wav"]) {
+    await page.goto(course);
+    await page.getByRole("tab", { name: "Sources" }).click();
+    await page.locator("input[type=file]").setInputFiles({ name, mimeType: "audio/wav", buffer: readFileSync(fixture("speech.wav")) });
+    await page.getByRole("link", { name: new RegExp(name.slice(0, 3)) }).click();
+    await page.getByLabel("Engine").selectOption("cloud");
+    await page.getByLabel("Transcription model").fill("whisper-1");
+    await page.getByRole("button", { name: "Send and transcribe" }).click();
+  }
+  await expect(page.getByText("Waiting for the transcription before it…")).toBeVisible();
+  const second = page.url();
+  await expect.poll(() => sent).toEqual([MOCK_AI]);
+  await page.goto(`${siteURL}#/settings/ai`);
+  await page.getByLabel("Server address").fill(other);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await page.goto(second);
+  release();
+  await expect(page.getByText("Waiting for the transcription before it…")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(sent).toEqual([MOCK_AI]);
+  await expect(page.getByRole("alert")).toContainText("Your AI provider changed since you agreed to send this");
+  await expect(page.getByText(/is sent to 127\.0\.0\.1:10/)).toBeVisible();
+  await page.getByRole("button", { name: "Send and transcribe" }).click();
+  await expect(page.getByText("Heard.")).toBeVisible();
+  expect(sent).toEqual([MOCK_AI, other]);
 });

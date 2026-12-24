@@ -24,6 +24,8 @@ export interface Choice {
   language: string;
   /** The provider's transcription model, for servers that need it named. */
   model?: string;
+  /** Who the user agreed to send the audio to. */
+  to?: string;
 }
 
 const stages = new Map<Id, Stage>();
@@ -91,7 +93,7 @@ async function runOne(id: Id, choice: Choice) {
       const ctl = new AbortController();
       stopCurrent = () => ctl.abort();
       const { cloudTranscribe } = await import("./cloud.ts");
-      const r = await cloudTranscribe(blob, { language: lang, model: choice.model, signal: ctl.signal, onDecode: () => set(id, { stage: "decode" }), onPart: (done, parts) => set(id, { stage: "upload", done, parts }) });
+      const r = await cloudTranscribe(blob, { language: lang, model: choice.model, to: choice.to, signal: ctl.signal, onDecode: () => set(id, { stage: "decode" }), onPart: (done, parts) => set(id, { stage: "upload", done, parts }) });
       data = { segments: r.segments, language: r.language ?? lang, duration: source.duration ?? r.duration, engine: r.engine };
     } else {
       data = await onDevice(id, blob, choice.engine, lang);

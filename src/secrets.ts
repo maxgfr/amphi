@@ -81,14 +81,20 @@ export async function resetVault(): Promise<void> {
   await vault.createOnDevice();
 }
 
-export const getSecret = async (name: string) => {
+/** Runs `use` on the vault, or on a new one when the browser's storage was erased while the app was open. */
+async function withVault<T>(use: () => Promise<T>): Promise<T> {
   await loadVault();
-  return vault.get(name);
-};
-export const setSecret = async (name: string, value: string) => {
-  await loadVault();
-  await vault.set(name, value);
-};
+  try {
+    return await use();
+  } catch (e) {
+    if (vault.getState() !== "empty") throw e;
+    await prepareVault(vault);
+    return use();
+  }
+}
+
+export const getSecret = (name: string) => withVault(() => vault.get(name));
+export const setSecret = (name: string, value: string) => withVault(() => vault.set(name, value));
 export const deleteSecret = async (name: string) => {
   await loadVault();
   await vault.delete(name);

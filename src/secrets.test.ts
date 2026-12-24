@@ -164,4 +164,20 @@ describe("passphrase mode", () => {
     }
     expect(timers).toEqual([]);
   });
+
+  test("the app's vault: storage erased while the app is open leaves no key, and the next one is kept", async () => {
+    const { getSecret, resetVault, setSecret, vault } = await import("./secrets.ts");
+    await resetVault();
+    await setSecret("anthropic", "sk-ant-before");
+    globalThis.indexedDB = new IDBFactory();
+    expect(await getSecret("anthropic")).toBeNull();
+    globalThis.indexedDB = new IDBFactory();
+    await setSecret("anthropic", "sk-ant-after");
+    expect(vault.getState()).toBe("unlocked");
+    expect(await getSecret("anthropic")).toBe("sk-ant-after");
+    // And on the next visit.
+    const next = createVault({ dbName: "amphi-vault", kdfCosts: CHEAP });
+    await next.load();
+    expect(await next.get("anthropic")).toBe("sk-ant-after");
+  });
 });

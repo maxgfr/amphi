@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { IDBFactory } from "fake-indexeddb";
-import { fresh, getMeta, put, resetDbForTests, setMeta } from "../data/db.ts";
+import { fresh, getMeta, peek, put, putRaw, resetDbForTests, setMeta } from "../data/db.ts";
 import { setSecret } from "../secrets.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { saveConfig, startAutoSync, type SyncConfig, syncNow, TOKEN_SECRET } from "./run.ts";
@@ -77,4 +77,26 @@ test("a repository disconnected while a sync is under way gets nothing more", as
   expect(await syncNow()).toBeNull();
   expect(disconnected).toBe(true);
   expect([...fake.files().keys()]).toEqual(["README.md"]);
+});
+
+test("the trash waits for a sync that could read everything: what is restored elsewhere is not deleted for good", async () => {
+  globalThis.indexedDB = new IDBFactory();
+  resetDbForTests();
+  const fake = new FakeGitHub();
+  globals.fetch = fake.fetch;
+  await setSecret(TOKEN_SECRET, fake.token);
+  await saveConfig({ owner: fake.owner, repo: fake.repo, branch: "", folder: "amphi", mode: "plain", media: true, auto: false });
+  const c = await put("courses", { ...fresh(), kind: "course", title: "Law" });
+  expect(await syncNow()).not.toBeNull();
+  await putRaw("courses", { ...c, trashedAt: Date.now() - 31 * 86_400_000 });
+  // Restored on another device, by a version of amphi this one cannot read.
+  const path = [...fake.files().keys()].find((p) => p.endsWith("/course.json"))!;
+  const { title: _, ...unknown } = c;
+  fake.commitFiles({ [path]: JSON.stringify({ ...unknown, updatedAt: c.updatedAt + 1 }) });
+  expect((await syncNow())?.problems).toHaveLength(1);
+  expect(await peek("courses", c.id)).toBeDefined();
+  // Once it can be read, the restored course is back.
+  fake.commitFiles({ [path]: JSON.stringify({ ...c, updatedAt: c.updatedAt + 2 }) });
+  await syncNow();
+  expect((await peek("courses", c.id))?.trashedAt).toBeUndefined();
 });

@@ -181,8 +181,8 @@ async function runOnce(auto: boolean): Promise<SyncResult | null> {
     const last: Last = { at: Date.now(), mode: result.mode, skipped: result.skipped, problems: result.problems };
     await setMeta(LAST_KEY, last);
     set({ ...last, error: undefined });
-    // Only now: a restore made on another device has arrived and is not purged under it.
-    await purgeTrash().catch(() => {});
+    // Only now: a restore made on another device has arrived and is not purged under it. It may be in what could not be read.
+    if (!result.problems.length) await purgeTrash().catch(() => {});
     // Edits made during the sync go with the next one.
     await refreshPending().catch(() => {});
     if (status.config?.auto && status.pending > result.held) later(DEBOUNCE_MS);

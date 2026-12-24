@@ -33,30 +33,40 @@ const running = new Map<string, AbortController>();
 let runner: typeof discover = discover;
 const listeners = new Set<() => void>();
 
-function read(): DiscoverJob[] {
+function stored(): DiscoverJob[] {
   try {
     const jobs = JSON.parse(localStorage.getItem(KEY) ?? "[]") as DiscoverJob[];
-    if (!Array.isArray(jobs)) return [];
-    // Whatever was running when the page went away did not finish.
-    return jobs.map((j) => (j.status === "ready" || j.status === "error" || j.status === "interrupted" ? j : { ...j, status: "interrupted" }));
+    return Array.isArray(jobs) ? jobs : [];
   } catch {
     return [];
   }
 }
 
+// Whatever was running when the page went away did not finish.
+const read = (): DiscoverJob[] => stored().map((j) => (j.status === "ready" || j.status === "error" || j.status === "interrupted" ? j : { ...j, status: "interrupted" }));
+
 let jobs: readonly DiscoverJob[] = typeof localStorage === "undefined" ? [] : read();
 
-function set(next: readonly DiscoverJob[]) {
+/** The jobs made, changed or set aside in this tab: in storage, the others are left as another tab has them. */
+const own = new Set<string>();
+
+function set(next: readonly DiscoverJob[], changed: string) {
+  own.add(changed);
   jobs = next.slice(-MAX_KEPT);
   try {
-    localStorage.setItem(KEY, JSON.stringify(jobs));
+    const kept = [...stored().filter((j) => !own.has(j.id)), ...jobs.filter((j) => own.has(j.id))].sort((a, b) => a.startedAt - b.startedAt);
+    localStorage.setItem(KEY, JSON.stringify(kept.slice(-MAX_KEPT)));
   } catch {
     // Storage full or blocked: the jobs still live in this tab.
   }
   for (const fn of listeners) fn();
 }
 
-const patch = (id: string, p: Partial<DiscoverJob>) => set(jobs.map((j) => (j.id === id ? { ...j, ...p } : j)));
+const patch = (id: string, p: Partial<DiscoverJob>) =>
+  set(
+    jobs.map((j) => (j.id === id ? { ...j, ...p } : j)),
+    id,
+  );
 
 export const getJob = (id: string | undefined) => jobs.find((j) => j.id === id);
 export const isActive = (j: DiscoverJob) => j.status === "queued" || j.status === "searching" || j.status === "mapping";
@@ -85,7 +95,7 @@ function pump() {
         }),
       )
       .catch((e: unknown) => {
-        if ((e as Error).name === "AbortError") set(jobs.filter((x) => x.id !== j.id));
+        if ((e as Error).name === "AbortError") set(jobs.filter((x) => x.id !== j.id), j.id);
         else patch(j.id, { status: "error", error: e instanceof Error ? e.message : String(e), finishedAt: Date.now() });
       })
       .finally(() => {
@@ -98,7 +108,7 @@ function pump() {
 /** Queue a map; it starts as soon as fewer than three run. */
 export function startJob(input: DiscoverInput, target: DiscoverTarget = {}, label = input.topic.trim()): string {
   const id = crypto.randomUUID();
-  set([...jobs, { id, label, input, target, status: "queued", startedAt: Date.now() }]);
+  set([...jobs, { id, label, input, target, status: "queued", startedAt: Date.now() }], id);
   pump();
   return id;
 }
@@ -106,7 +116,7 @@ export function startJob(input: DiscoverInput, target: DiscoverTarget = {}, labe
 /** A map made before maps were jobs (an old draft), kept as a finished one. */
 export function adoptJob(input: DiscoverInput, target: DiscoverTarget, map: TopicMap, chosen: number[] = [], concepts: number[] = []): string {
   const id = crypto.randomUUID();
-  set([...jobs, { id, label: map.title, input, target, status: "ready", map, chosen, concepts, startedAt: Date.now(), finishedAt: Date.now() }]);
+  set([...jobs, { id, label: map.title, input, target, status: "ready", map, chosen, concepts, startedAt: Date.now(), finishedAt: Date.now() }], id);
   return id;
 }
 
@@ -122,7 +132,7 @@ export function retryJob(id: string) {
 export function removeJob(id: string) {
   running.get(id)?.abort();
   running.delete(id);
-  set(jobs.filter((j) => j.id !== id));
+  set(jobs.filter((j) => j.id !== id), id);
 }
 
 export function chooseInJob(id: string, p: Pick<DiscoverJob, "chosen" | "concepts">) {

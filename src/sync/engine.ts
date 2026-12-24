@@ -41,6 +41,8 @@ export type Mode = "plain" | "encrypted";
 /** What sync needs from this device's storage (src/sync/store.ts for IndexedDB). */
 export interface LocalStore {
   all(table: Table): Promise<Base[]>;
+  /** One record, a tombstone included. */
+  one(table: Table, id: string): Promise<Base | undefined>;
   putRaw(table: Table, record: Base): Promise<void>;
   blobIds(): Promise<string[]>;
   blobInfo(id: string): Promise<{ mime: string; size: number } | undefined>;
@@ -144,7 +146,9 @@ export async function mergeRecords(store: LocalStore, incoming: RecordsByTable, 
     if (!rows?.length) continue;
     const local = new Map((await store.all(table)).map((r) => [r.id, r as Rec]));
     for (const r of rows as Rec[]) {
-      const cur = local.get(r.id);
+      if (local.get(r.id)?.updatedAt === r.updatedAt) continue;
+      // As it is by now: the student may have saved it since, or an earlier row have written it.
+      const cur = (await store.one(table, r.id)) as Rec | undefined;
       if (!cur) {
         await store.putRaw(table, r);
         applied++;

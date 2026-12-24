@@ -130,6 +130,11 @@ export async function peek<T extends Table>(table: T, id: Id): Promise<Tables[T]
   return r && !r.deletedAt ? r : undefined;
 }
 
+/** A record as stored, a tombstone included (sync, import). */
+export async function getRaw<T extends Table>(table: T, id: Id): Promise<Tables[T] | undefined> {
+  return (await (await db()).get(table, id)) as Tables[T] | undefined;
+}
+
 type Index = "courseId" | "lessonId";
 
 /** Records of a table, optionally through an index; tombstones never, the trash only when asked. */

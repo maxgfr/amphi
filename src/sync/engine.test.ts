@@ -354,6 +354,26 @@ describe("sync engine (plain)", () => {
     expect(paths(fake)).toContain(`amphi/blobs/${small}.mp3`);
   });
 
+  test("a merge never puts an older text over a newer one, written meanwhile or found twice", async () => {
+    const c = course();
+    const n = note(c, "as it was");
+    const d = new Device();
+    await d.putRaw("sources", n);
+    // The student saves while the records are being merged.
+    const other = note(c, "another note", { id: "0" });
+    const putRaw = d.putRaw.bind(d);
+    d.putRaw = async (table, r) => {
+      await putRaw(table, r);
+      if (r.id === other.id) await putRaw("sources", { ...n, text: "just written", updatedAt: T + 20 } as Source);
+    };
+    await mergeRecords(d, { sources: [other, { ...n, text: "from elsewhere", updatedAt: T + 10 } as Source] });
+    expect(d.get<Source>("sources", n.id)?.text).toBe("just written");
+    // Two copies of a note in one backup, the newest first.
+    const m = note(c, "");
+    await mergeRecords(d, { sources: [{ ...m, text: "newest", updatedAt: T + 10 } as Source, { ...m, text: "older" } as Source] });
+    expect(d.get<Source>("sources", m.id)?.text).toBe("newest");
+  });
+
   test("an import merges by updatedAt", async () => {
     const a = new Device();
     const c = a.edit("courses", course());

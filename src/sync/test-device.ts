@@ -12,6 +12,9 @@ export class Device implements LocalStore {
   async all(table: Table) {
     return [...(this.rows.get(table)?.values() ?? [])].map((r) => structuredClone(r));
   }
+  async one(table: Table, id: string) {
+    return structuredClone(this.rows.get(table)?.get(id));
+  }
   async putRaw(table: Table, r: Base) {
     if (!this.rows.has(table)) this.rows.set(table, new Map());
     this.rows.get(table)?.set(r.id, structuredClone(r));

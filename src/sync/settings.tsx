@@ -128,9 +128,17 @@ function Connect() {
     void Promise.all([import("./github.ts"), import("./engine.ts")]).then(([gh, engine]) => setModules({ gh, engine }));
   }, []);
   const parsed = modules?.gh.parseRepo(repo) ?? null;
+  // Goes up when a field changes: the answer of a check already on its way is about something else.
+  const asked = useRef(0);
+  const changed = () => {
+    asked.current++;
+    setFound(null);
+    if (!found) setBusy(false);
+  };
 
   const check = async () => {
     if (!modules) return;
+    const mine = ++asked.current;
     setProblem("");
     setFound(null);
     setAgreed(false);
@@ -139,14 +147,17 @@ function Connect() {
     try {
       const target = { ...parsed, branch: branch.trim(), folder: modules.gh.normalizeFolder(folder), token: token.trim() };
       const c = await modules.gh.checkGitHub(target);
+      if (mine !== asked.current) return;
       if (!c.ok) return setProblem(checkProblem(t, c));
       const header = await modules.engine.probe(modules.gh.github(target));
+      if (mine !== asked.current) return;
       setFound({ config: { owner: parsed.owner, repo: parsed.repo, branch: target.branch, folder: target.folder }, token: target.token, header, isPublic: !c.private });
       if (header) setMode(header.mode);
     } catch (e) {
+      if (mine !== asked.current) return;
       setProblem(t(`The repository could not be read: ${(e as Error).message}`, `Le dépôt n'a pas pu être lu : ${(e as Error).message}`, `Das Repository konnte nicht gelesen werden: ${(e as Error).message}`));
     } finally {
-      setBusy(false);
+      if (mine === asked.current) setBusy(false);
     }
   };
 
@@ -188,18 +199,18 @@ function Connect() {
         </li>
       </ol>
       <Field label={t("Repository", "Dépôt", "Repository")} hint={t("owner/name, or its address", "propriétaire/nom, ou son adresse", "Besitzer/Name oder seine Adresse")}>
-        <input type="text" spellCheck={false} autoCapitalize="off" value={repo} placeholder="ada/amphi-data" onChange={(e) => (setRepo(e.currentTarget.value), setFound(null))} />
+        <input type="text" spellCheck={false} autoCapitalize="off" value={repo} placeholder="ada/amphi-data" onChange={(e) => (setRepo(e.currentTarget.value), changed())} />
       </Field>
       <div className="row">
         <Field label={t("Branch", "Branche", "Branch")} hint={t("Empty: the default branch", "Vide : la branche par défaut", "Leer: der Standard-Branch")}>
-          <input type="text" spellCheck={false} value={branch} onChange={(e) => (setBranch(e.currentTarget.value), setFound(null))} />
+          <input type="text" spellCheck={false} value={branch} onChange={(e) => (setBranch(e.currentTarget.value), changed())} />
         </Field>
         <Field label={t("Folder", "Dossier", "Ordner")} hint={t("Inside the repository", "Dans le dépôt", "Im Repository")}>
-          <input type="text" spellCheck={false} value={folder} onChange={(e) => (setFolder(e.currentTarget.value), setFound(null))} />
+          <input type="text" spellCheck={false} value={folder} onChange={(e) => (setFolder(e.currentTarget.value), changed())} />
         </Field>
       </div>
       <Field label={t("Token", "Jeton", "Token")} hint={t("Encrypted on this device, sent only to GitHub.", "Chiffré sur cet appareil, envoyé seulement à GitHub.", "Auf diesem Gerät verschlüsselt, nur an GitHub gesendet.")}>
-        <input type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => (setToken(e.currentTarget.value), setFound(null))} />
+        <input type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => (setToken(e.currentTarget.value), changed())} />
       </Field>
       {!found ? (
         <div className="row">

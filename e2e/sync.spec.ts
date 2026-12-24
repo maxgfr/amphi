@@ -224,3 +224,21 @@ test("a zip backup opens in a fresh browser", async ({ browser }) => {
   await wa.assertClean();
   await wc.assertClean();
 });
+
+test("the repository changed while the one before it was being checked is not the one connected", async ({ browser }) => {
+  const fake = new FakeGitHub();
+  const a = await device(await browser.newContext(), fake);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await a.page.route(`${GITHUB}/repos/${fake.owner}/${fake.repo}`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await fillRepo(a.page, fake);
+  await expect(a.page.getByRole("button", { name: "Checking…" })).toBeVisible();
+  await a.page.getByLabel(/^Repository/).fill("ada/other-notes");
+  answer();
+  await expect(a.page.getByRole("button", { name: "Check", exact: true })).toBeEnabled();
+  await a.page.waitForTimeout(500);
+  await expect(a.page.getByRole("button", { name: "Connect and sync" })).toHaveCount(0);
+});

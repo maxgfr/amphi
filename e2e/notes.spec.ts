@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { courseWithNote, mockAi, setUpAi, watch } from "./helpers.ts";
+import { courseWithNote, MOCK_AI, mockAi, setUpAi, watch } from "./helpers.ts";
 
 test.use({ locale: "en-US" });
 
@@ -168,4 +168,23 @@ test("a report edited in two tabs at once keeps both texts", async ({ page }) =>
   await page.getByRole("tab", { name: "Studio" }).click();
   await page.getByRole("link", { name: /Summary · Lesson 1 \(conflict copy\)/ }).click();
   await expect(page.getByText("from the other tab")).toBeVisible();
+});
+
+test("a regeneration that fails, or is cut short, leaves the version before it to read", async ({ page }) => {
+  await mockAi(page, () => "## Key ideas\nEntropy measures disorder.");
+  await openReport(page);
+  await page.route(`${MOCK_AI}/chat/completions`, (route) => route.fulfill({ status: 400, json: { error: { message: "No credit left" } } }));
+  await page.getByRole("button", { name: "Regenerate" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Regenerate" }).click();
+  await expect(page.getByRole("alert")).toContainText("No credit left");
+  await expect(page.getByText("Entropy measures disorder.")).toBeVisible();
+
+  await page.unroute(`${MOCK_AI}/chat/completions`);
+  await page.route(`${MOCK_AI}/chat/completions`, () => {});
+  await page.getByRole("button", { name: "Regenerate" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Regenerate" }).click();
+  await expect(page.getByRole("status")).toContainText("Generating");
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("The generation was interrupted");
+  await expect(page.getByText("Entropy measures disorder.")).toBeVisible();
 });

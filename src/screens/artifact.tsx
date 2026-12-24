@@ -124,7 +124,8 @@ export function ArtifactScreen({ id }: { id: string }) {
           )
         ) : null}
         {artifact.status === "error" ? <Notice kind="error">{artifact.error}</Notice> : null}
-        {artifact.status === "ready" && View ? (
+        {/* A regeneration that failed or was cut short leaves the version before it. */}
+        {artifact.data && View && !(artifact.status === "working" && job) ? (
           <>
             {k.exports?.length ? (
               <div className="toolbar no-print" role="group" aria-labelledby="artifact-export">

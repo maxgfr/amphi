@@ -112,6 +112,9 @@ export async function saveConfig(config: SyncConfig | null): Promise<void> {
   await refreshPending();
 }
 
+/** Disconnected, or connected elsewhere, while a sync ran. */
+class Disconnected extends Error {}
+
 let running: Promise<SyncResult | null> | null = null;
 let applying = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -150,10 +153,16 @@ async function runOnce(auto: boolean): Promise<SyncResult | null> {
       }
       const [{ sync }, { github, SyncError }, { dbStore }] = await Promise.all([import("./engine.ts"), import("./github.ts"), import("./store.ts")]);
       if (!token) throw new SyncError("auth", "No GitHub token on this device");
+      const gh = github({ owner: c.owner, repo: c.repo, branch: c.branch, folder: c.folder, token });
+      const commit: typeof gh.commit = async (...change) => {
+        const now = await getMeta<SyncConfig>(CONFIG_KEY);
+        if (!now || stateKeyOf(now) !== stateKeyOf(c)) throw new Disconnected();
+        return gh.commit(...change);
+      };
       applying = true;
       try {
         return await sync({
-          gh: github({ owner: c.owner, repo: c.repo, branch: c.branch, folder: c.folder, token }),
+          gh: { ...gh, commit },
           store: dbStore,
           stateKey: stateKeyOf(c),
           mode: c.mode,
@@ -161,6 +170,9 @@ async function runOnce(auto: boolean): Promise<SyncResult | null> {
           publicOk: c.publicOk,
           media: c.media,
         });
+      } catch (e) {
+        if (e instanceof Disconnected) return null;
+        throw e;
       } finally {
         applying = false;
       }

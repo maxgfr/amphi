@@ -57,3 +57,24 @@ test("automatic sync turned off, or the repository disconnected, in another tab 
   expect(await syncNow()).toBeNull();
   expect(sent()).not.toContain("written once disconnected");
 });
+
+test("a repository disconnected while a sync is under way gets nothing more", async () => {
+  globalThis.indexedDB = new IDBFactory();
+  resetDbForTests();
+  const fake = new FakeGitHub();
+  let disconnected = false;
+  globals.fetch = async (url: string, init: RequestInit) => {
+    // Another tab disconnects as this one reads the repository.
+    if (url.includes("/git/trees/")) {
+      disconnected = true;
+      await setMeta("sync-config", null);
+    }
+    return fake.fetch(url, init);
+  };
+  await setSecret(TOKEN_SECRET, fake.token);
+  await saveConfig({ owner: fake.owner, repo: fake.repo, branch: "", folder: "amphi", mode: "plain", media: true, auto: false });
+  await note("c", "written before");
+  expect(await syncNow()).toBeNull();
+  expect(disconnected).toBe(true);
+  expect([...fake.files().keys()]).toEqual(["README.md"]);
+});

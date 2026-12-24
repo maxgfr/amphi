@@ -2,6 +2,8 @@
 
 Follow your courses with AI, in your browser. Record or import your lectures (PDF, notes, audio, video), then get summaries, study guides, mind maps, quizzes, flashcards for Anki and [Cursus](https://github.com/maxgfr/cursus), slides, infographics, podcasts and video summaries, all grounded in your own sources and cited down to the page or the minute. Discover a new topic with your AI provider's web search, and see what to work on next.
 
+[![Demo: the slides of a geology lecture become a quiz whose answers point to the page, then a mind map](docs/demo.webp)](https://amphi.maxgfr.fr/)
+
 **https://amphi.maxgfr.fr/**
 
 - **No server, no account.** Everything lives in your browser (IndexedDB). Sync is your own GitHub repository (readable Markdown and JSON, or end-to-end encrypted with a passphrase: Argon2id and XChaCha20-Poly1305, via [pqbox](https://github.com/maxgfr/pqbox)) or a folder on your computer.

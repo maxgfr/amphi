@@ -229,6 +229,9 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loading: Promise<void> | null = null;
   const listeners = new Set<(s: KeyVaultState) => void>();
+  /** Says to the other tabs that the vault was written again; no key goes through it. */
+  const tabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(dbName);
+  tabs?.addEventListener("message", () => void load().then(follow).catch(() => {}));
 
   function setState(next: KeyVaultState) {
     if (state === next) return;
@@ -343,8 +346,26 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     })();
     return loading.then(() => state);
   }
+  /**
+   * Another tab may have written the vault again (`recreate`, `reset`): the key held here opens
+   * nothing of it, and would seal secrets that nobody can open. Start from what is stored now.
+   */
+  async function follow() {
+    if (!store().persistent) return;
+    const stored = await readHeader();
+    if (stored && header && stored.id.every((b, i) => b === header?.id[i])) {
+      header = stored; // maybe under another passphrase, for the same key
+      return;
+    }
+    if (!stored && !header) return;
+    wipe();
+    header = stored;
+    setState(stored ? "locked" : "empty");
+    if (stored) await unlockWithDevice().catch(() => {});
+  }
   async function unlocked() {
     await load();
+    if (state === "unlocked") await follow();
     if (state !== "unlocked" || !vaultKey || !header) throw new KeyVaultError("locked", "The vault is locked");
     return { key: vaultKey, id: header.id, at: generation };
   }
@@ -369,6 +390,7 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     await storage(() => store().clear());
     header = null;
     setState("empty");
+    tabs?.postMessage("changed");
   }
   /** Write a new header with a fresh vault key; `protect` adds the passphrase or nothing. */
   async function make(protect: (id: Uint8Array, raw: Uint8Array) => Promise<Header>, onDevice: boolean) {
@@ -390,6 +412,7 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     if (onDevice) await rememberDevice(raw);
     else await forgetDevice();
     opened(raw);
+    tabs?.postMessage("changed");
   }
 
   async function recreate(passphrase: string | null) {
@@ -412,6 +435,7 @@ export function createVault({ dbName, autoLockMs, kdfCosts = KDF_COSTS }: AmphiV
     wipe();
     header = next;
     opened(raw);
+    tabs?.postMessage("changed");
   }
 
   return {

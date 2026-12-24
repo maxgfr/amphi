@@ -189,6 +189,44 @@ describe("vault behind a passphrase", () => {
     expect([await next.get("a"), await next.get("b")]).toEqual(["one", "two"]);
   });
 
+  test("written again in one tab, it locks in the others, which cannot write under the old key", async () => {
+    const [a, b] = [make(), make()];
+    await a.load();
+    await a.createOnDevice();
+    await a.set("github", "ghp_token");
+    expect(await b.load()).toBe("unlocked");
+    await a.recreate(PASS);
+    // Before any message arrives.
+    expect(await code(b.set("openai", "sk-typed-in-b"))).toBe("locked");
+    expect(await a.list()).toEqual(["github"]);
+    await b.unlock(PASS);
+    expect(await b.get("github")).toBe("ghp_token");
+
+    // Nothing is asked of the other tab: it follows by itself, with a passphrase or without.
+    await a.recreate("another long passphrase");
+    await Bun.sleep(50);
+    expect(b.getState()).toBe("locked");
+    await a.recreate(null);
+    await Bun.sleep(50);
+    expect(b.getState()).toBe("unlocked");
+    expect(await b.get("github")).toBe("ghp_token");
+    await a.reset();
+    await Bun.sleep(50);
+    expect(b.getState()).toBe("empty");
+  });
+
+  test("another passphrase for the same key leaves the other tabs open", async () => {
+    const [a, b] = [make(), make()];
+    await a.load();
+    await a.create(PASS);
+    await b.load();
+    await b.unlock(PASS);
+    await a.changePassphrase(PASS, "another long passphrase");
+    await b.set("k", "value");
+    expect(b.getState()).toBe("unlocked");
+    expect(await a.get("k")).toBe("value");
+  });
+
   test("a header of another version is not opened", async () => {
     const v = make();
     await v.load();

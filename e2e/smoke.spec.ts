@@ -26,6 +26,22 @@ test.describe("a French browser", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: "Aujourd'hui" })).toBeVisible();
   });
+
+  test("the French page opens the app in French for that visit, and a language picked there wins", async ({ page }) => {
+    const html = page.locator("html");
+    await page.goto(`${siteURL}about/fr/index.html`);
+    await page.getByRole("link", { name: "Ouvrir amphi" }).click();
+    await expect(html).toHaveAttribute("lang", "fr");
+    expect(await page.evaluate(() => localStorage.getItem("amphi-lang"))).toBeNull();
+    await page.goto(`${siteURL}?lang=fr&kept=1`);
+    await expect(html).toHaveAttribute("lang", "fr");
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page).toHaveURL(/\?kept=1/);
+    await page.reload();
+    await expect(html).toHaveAttribute("lang", "en");
+    await page.goto(`${siteURL}?lang=xx`);
+    await expect(html).toHaveAttribute("lang", "en");
+  });
 });
 
 test.describe("west of Greenwich, in the evening", () => {

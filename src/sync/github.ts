@@ -167,7 +167,6 @@ export function github(o: GitHubOptions): GitHub {
   const maxWait = o.maxWaitMs ?? MAX_WAIT_MS;
   let branchName = o.branch?.trim() || null;
   let cached: Head | null = null;
-  let info: RepoInfo | null = null;
 
   async function call(method: string, path: string, co: { body?: unknown; accept?: string; fresh?: boolean } = {}): Promise<Response> {
     const url = path.startsWith("/") ? `${api}${path}` : path ? `${repoUrl}/${path}` : repoUrl;
@@ -206,11 +205,11 @@ export function github(o: GitHubOptions): GitHub {
   async function repoInfo(): Promise<RepoInfo> {
     const res = await call("GET", "", { fresh: true });
     if (res.status === 404) throw new SyncError("not-found", `GitHub repository ${o.owner}/${o.repo} not found, or the token cannot access it`);
-    info = await json<RepoInfo>(res, "repository");
-    return info;
+    return json<RepoInfo>(res, "repository");
   }
 
-  const isPublic = async () => (info ?? (await repoInfo())).private !== true;
+  // Asked again each time: what a sync heard at its start may no longer hold when it starts over.
+  const isPublic = async () => (await repoInfo()).private !== true;
 
   async function branch(): Promise<string> {
     branchName ??= (await repoInfo()).default_branch;

@@ -93,6 +93,21 @@ describe("sync engine (plain)", () => {
     expect(written()).toContain("Written once it was public.");
   });
 
+  test("a repository made public while a sync was under way gets nothing when it starts again", async () => {
+    const { fake, run } = setup();
+    const a = new Device();
+    a.edit("sources", note(a.edit("courses", course()), "Private thoughts."));
+    fake.beforeRefUpdate = async () => {
+      fake.beforeRefUpdate = null;
+      fake.isPrivate = false;
+      fake.commitFiles({ "elsewhere.txt": "pushed meanwhile" });
+    };
+    let err: unknown;
+    await run(a).catch((e) => (err = e));
+    expect((err as SyncError | undefined)?.kind).toBe("public");
+    expect(paths(fake)).toEqual(["README.md", "elsewhere.txt"]);
+  });
+
   test("edits on both devices to different records merge; a rename moves the files", async () => {
     const { fake, run } = setup();
     const a = new Device();

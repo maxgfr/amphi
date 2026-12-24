@@ -3,7 +3,7 @@
 // have changed it since), and it is kept until it is saved or cancelled:
 // leaving the screen and coming back finds it again, and closing the tab asks.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n.ts";
 
 /** Why a text was not saved (no room left for this site, usually), with where it still is. */
@@ -39,5 +39,46 @@ export function useEdit(id: string, current: string) {
     start: () => keep({ text: current, before: current }),
     change: (text: string) => keep({ text, before: edit?.before ?? current }),
     end: () => keep(undefined),
+  };
+}
+
+/**
+ * What is stored, edited in place: a field changes the draft, leaving it saves. Another record saved meanwhile
+ * does not take the draft back to what is stored, only a change of `stored` itself does, and what is typed when
+ * the screen is left (the browser's Back button leaves no field first) is saved. `save` must write what it is given.
+ */
+export function useDraft<D>(stored: D, save: (d: D) => void) {
+  const [draft, setDraft] = useState(stored);
+  const json = JSON.stringify(stored);
+  const held = useRef({ seen: json, sent: json, unsaved: undefined as { draft: D } | undefined, save });
+  held.current.save = save;
+  useEffect(() => {
+    const h = held.current;
+    if (json === h.seen) return;
+    h.seen = json;
+    // What was saved here comes back: more may have been typed since.
+    if (json === h.sent) return;
+    h.unsaved = undefined;
+    setDraft(stored);
+  }, [json]);
+  useEffect(
+    () => () => {
+      const { unsaved, save } = held.current;
+      if (unsaved) save(unsaved.draft);
+    },
+    [],
+  );
+  return {
+    draft,
+    change: (d: D) => {
+      held.current.unsaved = { draft: d };
+      setDraft(d);
+    },
+    save: (d: D) => {
+      held.current.unsaved = undefined;
+      held.current.sent = JSON.stringify(d);
+      setDraft(d);
+      held.current.save(d);
+    },
   };
 }

@@ -12,6 +12,7 @@ import { budgetFor, buildContext } from "../ai/context.ts";
 import { capabilities, writeIn } from "../ai/llm.ts";
 import { askJson } from "../ai/structured.ts";
 import { type T, trIn, useLang } from "../i18n.ts";
+import { useDraft } from "../ui/edit.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Field, Notice, slug } from "../ui/kit.tsx";
 import type { Line } from "../voice/mix.ts";
@@ -179,14 +180,7 @@ function View({ artifact, onChange }: ViewProps<PodcastData>) {
   const { t } = useLang();
   const data = artifact.data;
   // Edits are kept here until a field is left, and synthesis reads them even if not saved yet.
-  const [draft, setDraft] = useState(data);
-  useEffect(() => {
-    setDraft(data);
-  }, [data]);
-  const save = (d: PodcastData) => {
-    setDraft(d);
-    void onChange(d);
-  };
+  const { draft, change, save } = useDraft(data, (d) => void onChange(d));
   const { lines, chapters } = podcastLines(draft);
   const current = isCurrent(data.audio, lines);
   const job = useSynthesis(artifact.id);
@@ -211,7 +205,7 @@ function View({ artifact, onChange }: ViewProps<PodcastData>) {
           </button>
         </div>
       ) : null}
-      {editing || !data.audio ? <ScriptEditor draft={draft} setDraft={setDraft} save={save} /> : <SpokenPlayer blobId={artifact.media?.audio} audio={data.audio} names={names} chapters={current ? chapters : undefined} />}
+      {editing || !data.audio ? <ScriptEditor draft={draft} setDraft={change} save={save} /> : <SpokenPlayer blobId={artifact.media?.audio} audio={data.audio} names={names} chapters={current ? chapters : undefined} />}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { useBlobUrl } from "../data/hooks.ts";
 import type { Artifact, Id } from "../data/schema.ts";
 import { clock, tr, useLang } from "../i18n.ts";
 import { openCitation } from "../ui/cite.ts";
+import { useDraft } from "../ui/edit.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Field, Notice, ProgressBar, slug } from "../ui/kit.tsx";
 import { type Cue, toVtt } from "../voice/mix.ts";
@@ -325,15 +326,9 @@ function StoryboardEditor({ draft, setDraft, save }: { draft: VideoScene[]; setD
 function View({ artifact, onChange }: ViewProps<VideoData>) {
   const { t } = useLang();
   const data = artifact.data;
-  const [draft, setDraft] = useState(data.scenes);
-  useEffect(() => {
-    setDraft(data.scenes);
-  }, [data]);
-  const save = (scenes: VideoScene[]) => {
-    const clean = scenes.map(tidy);
-    setDraft(clean);
-    void onChange({ ...data, scenes: clean });
-  };
+  const edit = useDraft(data.scenes, (scenes) => void onChange({ ...data, scenes: scenes.map(tidy) }));
+  const { draft } = edit;
+  const save = (scenes: VideoScene[]) => edit.save(scenes.map(tidy));
   const current = Boolean(data.render && data.render.of === storyboardPrint(draft));
   const job = useRender(artifact.id);
   const [editing, setEditing] = useState(!data.render);
@@ -359,7 +354,7 @@ function View({ artifact, onChange }: ViewProps<VideoData>) {
         </div>
       ) : null}
       {editing || !data.render ? (
-        <StoryboardEditor draft={draft} setDraft={setDraft} save={save} />
+        <StoryboardEditor draft={draft} setDraft={edit.change} save={save} />
       ) : data.render.videoMime && artifact.media?.video ? (
         <VideoPlayer artifact={artifact} scenes={data.scenes} />
       ) : (

@@ -10,6 +10,7 @@ import { capabilities, writeIn } from "../ai/llm.ts";
 import { askJson } from "../ai/structured.ts";
 import { type T, useLang } from "../i18n.ts";
 import { openCitation } from "../ui/cite.ts";
+import { useDraft } from "../ui/edit.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Field, slug } from "../ui/kit.tsx";
 import { DIAGRAMS, type DiagramKind, emptySlide, LAYOUTS, MAX_BULLETS, MAX_ITEMS, type Slide, type SlideLayout, SLIDES_SHAPE, SlidesAnswer, slidesMarkdown } from "./deck.ts";
@@ -317,10 +318,8 @@ function Presenter({ slides, start, onCite, onClose }: { slides: Slide[]; start:
 function View({ artifact, onChange }: ViewProps<SlidesData>) {
   const { t } = useLang();
   const data = artifact.data;
-  const [draft, setDraft] = useState(data.slides);
-  useEffect(() => {
-    setDraft(data.slides);
-  }, [data]);
+  const edit = useDraft(data.slides, (slides) => void onChange({ ...data, slides: slides.map(tidy) }));
+  const { draft } = edit;
   const [cur, setCur] = useState(0);
   const [presenting, setPresenting] = useState(false);
   const presentButton = useRef<HTMLButtonElement>(null);
@@ -334,11 +333,7 @@ function View({ artifact, onChange }: ViewProps<SlidesData>) {
     }
   }, [presenting]);
   const i = Math.min(cur, Math.max(0, draft.length - 1));
-  const save = (next: Slide[]) => {
-    const clean = next.map(tidy);
-    setDraft(clean);
-    void onChange({ ...data, slides: clean });
-  };
+  const save = (next: Slide[]) => edit.save(next.map(tidy));
   const cite = (l: string) => openCitation(l, artifact.sourceIds);
   const tidied = useMemo(() => draft.map(tidy), [draft]);
   const scenes = useMemo(() => tidied.map((s, n) => slideScene(s, { index: n, total: tidied.length })), [tidied]);
@@ -409,7 +404,7 @@ function View({ artifact, onChange }: ViewProps<SlidesData>) {
             <SlideEditor
               key={slide.id}
               slide={slide}
-              set={(s) => setDraft(draft.map((x, n) => (n === i ? s : x)))}
+              set={(s) => edit.change(draft.map((x, n) => (n === i ? s : x)))}
               save={(s) => save(s ? draft.map((x, n) => (n === i ? s : x)) : draft)}
             />
           </div>

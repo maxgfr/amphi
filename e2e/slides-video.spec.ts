@@ -224,3 +224,33 @@ test("without a video encoder the summary plays as a live narrated slideshow and
   expect(vtt.text).toContain("It never decreases in an isolated system.");
   await w.assertClean();
 });
+
+test("what is being typed on a slide is kept when something else is saved, and when going back", async ({ page }) => {
+  await mockAi(page, (c) => (c.system.includes("slide deck") ? JSON.stringify(SLIDES) : "ok"));
+  await setUpAi(page);
+  await courseWithNote(page);
+  const lesson = page.url();
+  await (await openStudio(page, /^Slides/)).getByRole("button", { name: "Generate" }).click();
+  await page.getByRole("link", { name: /Entropy in slides/ }).click();
+  const title = page.getByLabel("Slide title");
+  await title.fill("Typed here");
+  // A note written in another tab meanwhile.
+  const other = await page.context().newPage();
+  await other.goto(lesson);
+  await other.getByRole("button", { name: "Write a note" }).click();
+  await other.getByRole("dialog").getByLabel("Title").fill("Another note");
+  await other.getByRole("dialog").getByLabel("Text (Markdown)").fill("Heat");
+  await other.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  await expect(other.getByRole("link", { name: /Another note/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(title).toHaveValue("Typed here");
+  await page.goBack();
+  await expect(page.getByRole("link", { name: /Entropy in slides/ })).toBeVisible();
+  await page.getByRole("link", { name: /Entropy in slides/ }).click();
+  await expect(title).toHaveValue("Typed here");
+  // Changed elsewhere, the slide shows it.
+  await other.goto(page.url());
+  await other.getByLabel("Slide title").fill("From the other tab");
+  await other.getByLabel("Slide title").blur();
+  await expect(title).toHaveValue("From the other tab");
+});

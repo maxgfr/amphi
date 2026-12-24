@@ -3,6 +3,7 @@
 // told what is sent and to whom first) and the spoken language, then follow
 // the download and the transcription, or cancel.
 
+import { hasWebGpu } from "llm-connect/whisper";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { llm, loadLlm } from "../ai/llm.ts";
 import { get } from "../data/db.ts";
@@ -75,10 +76,12 @@ function Setup({ source }: { source: Source }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [model, setModel] = useState(() => remembered(MODEL_KEY, (v): v is string => typeof v === "string", ""));
   const [cached, setCached] = useState<Set<string>>(new Set());
+  const [webgpu, setWebgpu] = useState(true);
   useLlmState();
   useEffect(() => {
     void loadLlm();
     void cachedEngines().then(setCached);
+    void hasWebGpu().then(setWebgpu);
   }, []);
 
   const language = picked ?? defaultLanguage(course?.language);
@@ -113,7 +116,7 @@ function Setup({ source }: { source: Source }) {
             <optgroup label={t("On this device", "Sur cet appareil", "Auf diesem Gerät")}>
               {ENGINE_IDS.filter((id) => id !== "cloud").map((id) => {
                 const e = resolveEngine(id, language);
-                const size = id === "auto" ? "" : cached.has(cacheKey(e)) ? t(" · downloaded", " · téléchargé", " · heruntergeladen") : ` · ${bytes(engineSize(e) * 1e6, lang)}`;
+                const size = id === "auto" ? "" : cached.has(cacheKey(e)) ? t(" · downloaded", " · téléchargé", " · heruntergeladen") : ` · ${bytes(engineSize(e, webgpu) * 1e6, lang)}`;
                 return (
                   <option key={id} value={id}>
                     {engineName(id, t)}
@@ -137,7 +140,7 @@ function Setup({ source }: { source: Source }) {
           </select>
         </Field>
       </div>
-      <div aria-live="polite">{cloud ? <CloudNotice source={source} cloud={cloud} what={what} needsModel={needsModel} model={model} setModel={setModel} /> : <LocalNotice engine={engine} language={language} cached={cached.has(cacheKey(engine))} problem={problem} />}</div>
+      <div aria-live="polite">{cloud ? <CloudNotice source={source} cloud={cloud} what={what} needsModel={needsModel} model={model} setModel={setModel} /> : <LocalNotice engine={engine} language={language} cached={cached.has(cacheKey(engine))} webgpu={webgpu} problem={problem} />}</div>
       <div className="row">
         <button type="submit" className="primary" disabled={blocked}>
           <Icon name={cloud ? "send" : "sparkle"} size={18} /> {cloud ? t("Send and transcribe", "Envoyer et transcrire", "Senden und transkribieren") : t("Transcribe on this device", "Transcrire sur cet appareil", "Auf diesem Gerät transkribieren")}
@@ -147,9 +150,9 @@ function Setup({ source }: { source: Source }) {
   );
 }
 
-function LocalNotice({ engine, language, cached, problem }: { engine: Engine; language: string; cached: boolean; problem: ReturnType<typeof engineProblem> }) {
+function LocalNotice({ engine, language, cached, webgpu, problem }: { engine: Engine; language: string; cached: boolean; webgpu: boolean; problem: ReturnType<typeof engineProblem> }) {
   const { t, lang } = useLang();
-  const size = bytes(engineSize(engine) * 1e6, lang);
+  const size = bytes(engineSize(engine, webgpu) * 1e6, lang);
   return (
     <p className="meta">
       <strong>{engineLabel(engine)}</strong> ·{" "}

@@ -1,4 +1,4 @@
-// English, French and German, following the browser until the user picks one.
+// English, French and German: English until the user picks another.
 // Strings live next to the code that shows them, as t("English", "Français",
 // "Deutsch") triples, so a translation never drifts from its context and two
 // features never edit the same catalog.
@@ -16,11 +16,10 @@ function initial(): Lang {
     const saved = localStorage.getItem(KEY);
     if ((LANGS as readonly string[]).includes(saved ?? "")) return saved as Lang;
   } catch {}
-  const nav = navigator.language?.toLowerCase() ?? "";
-  return nav.startsWith("fr") ? "fr" : nav.startsWith("de") ? "de" : "en";
+  return "en";
 }
 
-let lang: Lang = typeof navigator === "undefined" ? "en" : initial();
+let lang: Lang = initial();
 if (typeof document !== "undefined") document.documentElement.lang = lang;
 
 export function setLang(next: Lang) {

@@ -15,6 +15,19 @@ test("the app opens clean, in three languages", async ({ page }) => {
   await w.assertClean();
 });
 
+test.describe("a French browser", () => {
+  test.use({ locale: "fr-FR" });
+
+  test("the app opens in English, and in French once it is picked", async ({ page }) => {
+    await page.goto(siteURL);
+    await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("amphi-lang"))).toBeNull();
+    await page.getByRole("button", { name: "FR" }).click();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Aujourd'hui" })).toBeVisible();
+  });
+});
+
 test.describe("west of Greenwich, in the evening", () => {
   test.use({ timezoneId: "America/Los_Angeles" });
 

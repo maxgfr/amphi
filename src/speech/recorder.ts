@@ -44,6 +44,8 @@ export function useRecorder(): Snapshot {
 export const recorderState = () => snap.state;
 
 let media: MediaRecorder | null = null;
+/** Resolves once `media` stopped and handed its last chunk. */
+let stopped: Promise<void> = Promise.resolve();
 let stream: MediaStream | null = null;
 let audio: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
@@ -131,6 +133,7 @@ export async function startRecording(where: { courseId: Id; lessonId?: Id; newLe
     const mime = pickMime((t) => MediaRecorder.isTypeSupported(t));
     // 32 kb/s Opus is plenty for speech, and keeps an hour and a half under the providers' 25 MB.
     media = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 32_000 });
+    stopped = new Promise((resolve) => media?.addEventListener("stop", () => resolve(), { once: true }));
     base = { id: newDraftId(), courseId: where.courseId, lessonId: where.lessonId, newLesson: where.newLesson, mime: media.mimeType || mime, startedAt: Date.now() };
     chunks = [];
     written = 0;
@@ -149,6 +152,8 @@ export async function startRecording(where: { courseId: Id; lessonId?: Id; newLe
       });
     });
     media.addEventListener("error", () => void stopRecording());
+    // Without the microphone (unplugged), it stops by itself, before or after its track says so.
+    media.addEventListener("stop", () => void stopRecording());
     for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => void stopRecording());
     await clearWay(where.courseId);
     await saveDraft(draft());
@@ -223,10 +228,8 @@ export async function stopRecording(): Promise<Source | null> {
   accumulated = total * 1000;
   emit({ state: "stopping" });
   try {
-    await new Promise<void>((resolve) => {
-      m.addEventListener("stop", () => resolve(), { once: true });
-      m.stop();
-    });
+    if (m.state !== "inactive") m.stop();
+    await stopped;
     await writes;
     const source = await finishDraft(draft(), chunks, total);
     cleanup();

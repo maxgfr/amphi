@@ -9,21 +9,27 @@ import { draftChunks, loadDraft, saveChunk, saveDraft } from "./draft.ts";
 import { recorderState, startRecording, stopRecording } from "./recorder.ts";
 
 let recorder: FakeRecorder;
+let track: EventTarget;
 const made = (r: FakeRecorder) => {
   recorder = r;
 };
 class FakeRecorder extends EventTarget {
   static isTypeSupported = () => true;
   mimeType = "audio/webm";
+  state = "inactive";
   constructor() {
     super();
     made(this);
   }
-  start() {}
+  start() {
+    this.state = "recording";
+  }
   chunk(text: string) {
     this.dispatchEvent(Object.assign(new Event("dataavailable"), { data: new Blob([text]) }));
   }
   stop() {
+    if (this.state === "inactive") return;
+    this.state = "inactive";
     this.dispatchEvent(new Event("stop"));
   }
 }
@@ -37,7 +43,7 @@ beforeEach(() => {
     saved.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
     Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   }
-  const track = Object.assign(new EventTarget(), { stop() {} });
+  track = Object.assign(new EventTarget(), { stop() {} });
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) }, configurable: true });
 });
 afterEach(() => {
@@ -65,6 +71,25 @@ test("starting a new recording keeps the one that was interrupted", async () => 
   expect(all).toHaveLength(2);
   expect(await textOf(now ?? undefined)).toBe("second");
   expect(await textOf(all.find((s) => s.id !== now?.id))).toBe("first lecture");
+});
+
+test("what was recorded is kept when the microphone is unplugged", async () => {
+  const c = await put("courses", { ...fresh(), kind: "course", title: "Law" });
+  // The browser stops the recorder by itself, and says the track ended before or after that.
+  for (const order of ["track first", "recorder first"]) {
+    await startRecording({ courseId: c.id });
+    recorder.chunk("one ");
+    await settled();
+    const ends = [() => track.dispatchEvent(new Event("ended")), () => (recorder.chunk("two"), recorder.dispatchEvent(new Event("stop")))];
+    recorder.state = "inactive";
+    for (const end of order === "track first" ? ends : ends.reverse()) {
+      end();
+      await settled();
+    }
+    expect([order, recorderState()]).toEqual([order, "idle"]);
+  }
+  expect(await Promise.all((await list("sources")).map(textOf))).toEqual(["one two", "one two"]);
+  expect(await loadDraft()).toBeUndefined();
 });
 
 test("a chunk that did not reach the disk is written with the next one, so nothing after it is out of reach", async () => {

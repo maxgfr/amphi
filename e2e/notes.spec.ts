@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { courseWithNote, MOCK_AI, mockAi, setUpAi, watch } from "./helpers.ts";
+import { courseWithNote, MOCK_AI, mockAi, setUpAi, siteURL, watch } from "./helpers.ts";
 
 test.use({ locale: "en-US" });
 
@@ -187,4 +187,31 @@ test("a regeneration that fails, or is cut short, leaves the version before it t
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("The generation was interrupted");
   await expect(page.getByText("Entropy measures disorder.")).toBeVisible();
+});
+
+test("a conversation deleted while its answer comes stays deleted", async ({ page }) => {
+  const calls = await mockAi(page, () => "It never decreases.", () => 3000);
+  await setUpAi(page);
+  await courseWithNote(page);
+  const lesson = page.url();
+  const other = await page.context().newPage();
+  await page.getByRole("tab", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "Ask about these sources" }).click();
+  await page.getByLabel("Your question").fill("What about entropy?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => calls.length).toBe(1);
+  await other.goto(lesson);
+  await other.getByRole("tab", { name: "Chat" }).click();
+  await other.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(other.getByText("No conversation yet")).toBeVisible();
+  await page.waitForTimeout(3500);
+  await other.reload();
+  await expect(other.getByText("No conversation yet")).toBeVisible();
+  // In the trash, with its answer.
+  await other.goto(`${siteURL}#/trash`);
+  await other.getByRole("button", { name: /Restore/ }).first().click();
+  await other.goto(lesson);
+  await other.getByRole("tab", { name: "Chat" }).click();
+  await other.getByRole("button", { name: /What about entropy/ }).click();
+  await expect(other.getByText("It never decreases.")).toBeVisible();
 });

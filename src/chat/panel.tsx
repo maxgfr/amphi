@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { loadLlm, recipient, savedSettings } from "../ai/llm.ts";
-import { fresh, get, list, put } from "../data/db.ts";
+import { fresh, get, list, peek, put } from "../data/db.ts";
 import { useLive } from "../data/hooks.ts";
 import type { Chat, Id, Source } from "../data/schema.ts";
 import { count, currentLang, relative, useLang } from "../i18n.ts";
@@ -120,20 +120,21 @@ function Conversation({ id, sources, language, extraSystem, onBack }: { id: Id; 
     await put("chats", asked);
     abort.current = new AbortController();
     let text = "";
+    // Deleted meanwhile: the answer goes with the conversation to the trash, and brings nothing back.
+    const keepAnswer = async () => {
+      const cur = await peek("chats", id);
+      if (cur) await put("chats", { ...cur, messages: [...cur.messages, { role: "assistant", content: text, at: Date.now(), sourceIds }] });
+    };
     setStreaming("");
     try {
       for await (const part of answer(chat, sources, q, language, abort.current.signal, extraSystem)) {
         text += part;
         setStreaming(text);
       }
-      const cur = (await get("chats", id)) ?? asked;
-      await put("chats", { ...cur, messages: [...cur.messages, { role: "assistant", content: text, at: Date.now(), sourceIds }] });
+      await keepAnswer();
     } catch (e) {
       if ((e as Error).name !== "AbortError") setError(e instanceof Error ? e.message : String(e));
-      if (text) {
-        const cur = (await get("chats", id)) ?? asked;
-        await put("chats", { ...cur, messages: [...cur.messages, { role: "assistant", content: text, at: Date.now(), sourceIds }] });
-      }
+      if (text) await keepAnswer();
     } finally {
       setStreaming(null);
     }

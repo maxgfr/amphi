@@ -201,7 +201,7 @@ function recordName(path: string): string {
  * here since: a record of another device not read yet, a file amphi cannot
  * read or whose name is not the one amphi gives that record, stays.
  */
-async function removable(existing: Map<string, FileSystemFileHandle>, want: Map<string, Uint8Array>, records: RecordsByTable): Promise<string[]> {
+async function removable(existing: Map<string, FileSystemFileHandle>, want: Map<string, Uint8Array>, left: Set<string>, records: RecordsByTable): Promise<string[]> {
   const mine = new Map<string, Base>();
   for (const t of TABLES) for (const r of records[t] ?? []) mine.set(`${t}/${r.id}`, r);
   const known = (table: Table, v: unknown): Base | null => {
@@ -238,9 +238,10 @@ async function removable(existing: Map<string, FileSystemFileHandle>, want: Map<
     }
   }
   // A source's text, pages and transcript, and a readable copy, go with their record: removed, or written again without them.
+  // One left as it is (`ahead`) keeps them.
   for (const p of leftovers) {
     const owner = ownerOf(p);
-    if (owner && (want.has(owner) || out.has(owner))) out.add(p);
+    if (owner && !left.has(owner) && (want.has(owner) || out.has(owner))) out.add(p);
   }
   // Parts first, so an interrupted write never leaves one without its record.
   return [...out].sort((a, b) => Number(classify(a)?.kind === "record") - Number(classify(b)?.kind === "record"));
@@ -342,7 +343,7 @@ export async function writeFolder(store: LocalStore, dir: FileSystemDirectoryHan
   const files = encodeRecords(records);
   const { left, newer, unread } = await ahead(existing, files, records);
   for (const [p, text] of files) want.set(p, enc.encode(text));
-  const remove = await removable(existing, want, records);
+  const remove = await removable(existing, want, left, records);
   let written = 0;
   let removed = 0;
   const write = async (path: string, bytes: Uint8Array) => {

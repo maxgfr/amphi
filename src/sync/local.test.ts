@@ -187,6 +187,23 @@ describe("folder", () => {
     expect(await writeFolder(a, f.handle)).toMatchObject({ written: 0, newer: 0 });
   });
 
+  test("a transcript another device made since stays, with its recording", async () => {
+    const a = new Device();
+    const b = new Device();
+    const c = a.edit<Course>("courses", { id: crypto.randomUUID(), createdAt: T, updatedAt: T, kind: "course", title: "Law" });
+    const s = a.edit<Source>("sources", { id: crypto.randomUUID(), createdAt: T, updatedAt: T, courseId: c.id, kind: "recording", title: "Lecture", status: "pending" });
+    const { handle: dir, list } = fakeFolder();
+    await writeFolder(a, dir);
+    await readFolder(b, dir);
+    b.edit<Source>("sources", { ...s, updatedAt: s.updatedAt + 1, status: "ready", transcript: { segments: [{ start: 0, end: 1, text: "Good morning" }], engine: "Test" } });
+    await writeFolder(b, dir);
+    const transcripts = () => [...list().keys()].filter((p) => p.includes("/transcript."));
+    expect(transcripts()).toHaveLength(2);
+    const r = await writeFolder(a, dir);
+    expect(r).toMatchObject({ newer: 1, removed: 0 });
+    expect(transcripts()).toHaveLength(2);
+  });
+
   test("what another device added to a shared file, or deleted, stays when this one writes", async () => {
     const a = new Device();
     const b = new Device();

@@ -2,13 +2,15 @@
 // a summary, a study guide, a briefing, a FAQ, an essay plan, a comparison
 // of lessons or a glossary. Exported as Markdown or printed to PDF.
 
+import { useState } from "react";
 import { budgetFor, buildContext, CITE_RULE } from "../ai/context.ts";
 import { ask, capabilities, writeIn } from "../ai/llm.ts";
-import { type T, trIn, useLang } from "../i18n.ts";
-import { useEdit } from "../ui/edit.ts";
+import { fresh, get, put } from "../data/db.ts";
+import { conflictTitle, type T, trIn, useLang } from "../i18n.ts";
+import { notSaved, useEdit } from "../ui/edit.ts";
 import { Icon } from "../ui/icons.tsx";
 import { openCitation } from "../ui/cite.ts";
-import { Field, slug } from "../ui/kit.tsx";
+import { Field, Notice, slug } from "../ui/kit.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { kind, type OptionsProps, type ViewProps } from "./types.ts";
 
@@ -82,11 +84,13 @@ function Options({ value, onChange }: OptionsProps<ReportOptions>) {
 function View({ artifact, onChange }: ViewProps<ReportData>) {
   const { t } = useLang();
   const edit = useEdit(artifact.id, artifact.data.markdown);
-  const { text } = edit;
+  const { text, before } = edit;
+  const [failed, setFailed] = useState("");
   if (text !== undefined)
     return (
       <div className="stack">
         <textarea rows={24} value={text} onChange={(e) => edit.change(e.currentTarget.value)} aria-label={t("Report", "Rapport", "Bericht")} />
+        {failed ? <Notice kind="error">{failed}</Notice> : null}
         <div className="row end">
           <button type="button" className="secondary" onClick={edit.end}>
             {t("Cancel", "Annuler", "Abbrechen")}
@@ -95,6 +99,15 @@ function View({ artifact, onChange }: ViewProps<ReportData>) {
             type="button"
             className="primary"
             onClick={async () => {
+              setFailed("");
+              try {
+                // Changed by a sync or in another tab while it was edited here: that text is kept too.
+                const now = await get("artifacts", artifact.id);
+                const theirs = (now?.data as ReportData | null)?.markdown;
+                if (now && theirs && theirs !== before && theirs !== text) await put("artifacts", { ...now, ...fresh(), title: conflictTitle(now.title) });
+              } catch (e) {
+                return setFailed(notSaved(e));
+              }
               if (await onChange({ ...artifact.data, markdown: text })) edit.end();
             }}
           >

@@ -137,3 +137,35 @@ test("a report, a script or a note that cannot be saved stays in its editor, and
   await expect(page.getByRole("alert")).toContainText("This could not be saved");
   await expect(text(page)).toHaveValue("An hour of work on the note");
 });
+
+/** A report made from the note of `courseWithNote`, open; returns the lesson's address. */
+async function openReport(page: Page) {
+  await setUpAi(page);
+  await courseWithNote(page);
+  const lesson = page.url();
+  await page.getByRole("tab", { name: "Studio" }).click();
+  await page.getByRole("button", { name: /^Reports/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Generate" }).click();
+  await page.getByRole("link", { name: /Summary · Lesson 1/ }).click();
+  await expect(page.getByText("Entropy measures disorder.")).toBeVisible();
+  return lesson;
+}
+
+test("a report edited in two tabs at once keeps both texts", async ({ page }) => {
+  await mockAi(page, () => "## Key ideas\nEntropy measures disorder.");
+  const lesson = await openReport(page);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await edit(page).click();
+  await edit(other).click();
+  await other.getByRole("textbox", { name: "Report" }).fill("from the other tab");
+  await save(other).click();
+  await expect(other.getByText("from the other tab")).toBeVisible();
+  await page.getByRole("textbox", { name: "Report" }).fill("from this tab");
+  await save(page).click();
+  await expect(page.getByText("from this tab")).toBeVisible();
+  await page.goto(lesson);
+  await page.getByRole("tab", { name: "Studio" }).click();
+  await page.getByRole("link", { name: /Summary · Lesson 1 \(conflict copy\)/ }).click();
+  await expect(page.getByText("from the other tab")).toBeVisible();
+});
